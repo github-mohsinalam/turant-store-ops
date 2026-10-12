@@ -1,0 +1,231 @@
+# Turant Ops Lakehouse: the complete local stack (handoff D4: self-contained).
+#
+#   docker compose up -d          from the repo root
+#   docker compose down           stop, keep data
+#   docker compose down -v        stop AND delete Kafka/Postgres volumes
+#
+# Host ports
+#   9092  Kafka (from WSL)          8090  kafka-ui
+#   5433  Postgres (5432 is left to sql-prep-postgres)
+#   8083  Kafka Connect REST        8080  Spark master UI
+#   8081  worker-1 UI   8082  worker-2 UI   4040/4041  driver UIs
+#
+# Network contract
+#   From WSL (sbt, simulator, CLI):  localhost:9092, localhost:5433
+#   From any container here:         kafka:29092, postgres:5432
+#   Never use kafka:9092 from a container: the HOST listener advertises
+#   localhost:9092, and a container dialling that reaches itself.
+
+name: turant
+
+x-spark-image: &spark-image spark:4.1.2-scala2.13-java17-ubuntu
+
+services:
+
+  # ------------------------------------------------------------------ Kafka --
+  kafka:
+    image: apache/kafka:3.9.1
+    hostname: kafka
+    ports:
+      - "9092:9092"
+    environment:
+      # KRaft: one node acting as broker and controller.
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # listeners = what we bind; advertised = what clients are told to use.
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,HOST://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      # Single node: every internal topic replicates once.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Off (handoff D4). Auto-create would give order.events the broker's
+      # default partition count instead of 3, and partitions can only grow.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: create order.events with its decided shape (handoff D1), then exit.
+  # --if-not-exists makes re-runs safe, but it also passes silently if the
+  # topic already exists with a DIFFERENT partition count. That case is caught
+  # by the simulator's startup check (handoff D3), not here.
+  kafka-init:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092
+        --create --if-not-exists --topic order.events
+        --partitions 3 --replication-factor 1
+        && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092
+        --describe --topic order.events
+    restart: "no"
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: turant
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: connect
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
+
+  # --------------------------------------------------------------- Postgres --
+  postgres:
+    image: postgres:16
+    hostname: postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: turant
+      POSTGRES_PASSWORD: turant
+      POSTGRES_DB: turant
+    # Logical decoding, so Debezium can create a replication slot (pgoutput).
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_replication_slots=4"
+      - "-c"
+      - "max_wal_senders=4"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs ONLY when the data directory is empty, i.e. on first start.
+      # After changing these scripts: docker compose down -v, then up.
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U turant -d turant"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # ----------------------------------------------------- Kafka Connect + CDC --
+  # Debezium 3.1.3.Final: built on Kafka Connect 3.9.0 (handoff D8).
+  # The connector itself is registered over the REST API in Stage 1.
+  connect:
+    image: quay.io/debezium/connect:3.1.3.Final
+    hostname: connect
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8083:8083"
+    environment:
+      # The image maps these to CONNECT_* (docker-entrypoint.sh). Its own
+      # default for BOOTSTRAP_SERVERS is 0.0.0.0:9092, so it must be set.
+      BOOTSTRAP_SERVERS: kafka:29092
+      GROUP_ID: turant-connect
+      CONFIG_STORAGE_TOPIC: _connect_configs
+      OFFSET_STORAGE_TOPIC: _connect_offsets
+      STATUS_STORAGE_TOPIC: _connect_status
+      # Kafka 3.9.0 DistributedConfig defaults all three to 3, which a single
+      # broker cannot satisfy. Connect creates these topics itself through
+      # its admin client, so broker auto-create being off does not affect them.
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: 1
+      ADVERTISED_HOST_NAME: connect
+
+  # ------------------------------------------------------------------ Spark --
+  # One-shot: give the Spark user (uid 185 in the spark image) ownership of
+  # the shared directories, so a fresh clone needs no manual chmod.
+  data-init:
+    image: busybox:1.36
+    command: ["sh", "-c", "chown -R 185:185 /data /sparkhome"]
+    volumes:
+      - ./data:/data
+      - ./sparkhome:/sparkhome
+    restart: "no"
+
+  spark-master:
+    image: *spark-image
+    hostname: spark-master
+    command: >
+      /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+      --host spark-master --port 7077 --webui-port 8080
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+
+  spark-worker-1:
+    image: *spark-image
+    hostname: spark-worker-1
+    depends_on:
+      spark-master:
+        condition: service_started
+      data-init:
+        condition: service_completed_successfully
+    command: >
+      /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
+      spark://spark-master:7077 --cores 2 --memory 3g --webui-port 8081
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./data:/data
+
+  spark-worker-2:
+    image: *spark-image
+    hostname: spark-worker-2
+    depends_on:
+      spark-master:
+        condition: service_started
+      data-init:
+        condition: service_completed_successfully
+    command: >
+      /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
+      spark://spark-master:7077 --cores 2 --memory 3g --webui-port 8082
+    ports:
+      - "8082:8082"
+    volumes:
+      - ./data:/data
+
+  # Long-lived driver host for spark-submit and spark-shell.
+  # Executors dial back to the driver by this hostname, so it must be set.
+  spark-client:
+    image: *spark-image
+    hostname: spark-client
+    depends_on:
+      spark-master:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+      data-init:
+        condition: service_completed_successfully
+    entrypoint: ["/bin/bash", "-lc", "sleep infinity"]
+    environment:
+      # For shell tools only; the JVM's user.home is set in spark-defaults.conf.
+      HOME: /home/spark
+    ports:
+      - "4040:4040"
+      - "4041:4041"
+    volumes:
+      - ./data:/data
+      # `sbt pipeline/assembly` writes the fat jar here (build.sbt).
+      - ./dist:/app:ro
+      - ./infra/spark/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      # Writable home for uid 185: Ivy cache (spark-shell --packages) and REPL history.
+      - ./sparkhome:/home/spark
+
+volumes:
+  kafka-data:
+  pgdata:
