@@ -1,0 +1,38 @@
+# CI: prove the repo builds from a clean machine, on every push and pull request.
+# Later layers (handoff, CI/CD plan): unit tests from step 5, a release
+# workflow on stage tags, integration tests against the compose stack.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: this workflow only reads the code.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      JAVA_OPTS: -Xms2048M -Xmx2048M -Xss6M -XX:ReservedCodeCacheSize=256M -Dfile.encoding=UTF-8
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: sbt          # caches resolved dependencies between runs
+
+      # ubuntu-latest no longer ships sbt (removed December 2024).
+      - uses: sbt/setup-sbt@v1
+
+      # compile: every module builds; test: (no tests yet, added from step 5);
+      # pipeline/assembly: the fat jar builds, including the merge strategy
+      # and the providedByRuntime exclusions.
+      - name: Compile, test, assemble
+        run: sbt -v compile test pipeline/assembly
