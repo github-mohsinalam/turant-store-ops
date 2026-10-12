@@ -1,0 +1,138 @@
+ThisBuild / scalaVersion := "2.13.18"
+ThisBuild / organization := "turant"
+ThisBuild / version      := "0.1.0-SNAPSHOT"
+
+val sparkVersion = "4.1.2"
+val deltaVersion = "4.3.1"
+
+// ---------------------------------------------------------------------------
+// Provided vs bundled (handoff D4, D5). The ONE place this split lives.
+//
+// Provided: the runtime already has it (docker Spark image, or a cloud
+// platform's Spark). Compiled against, never put in the fat jar.
+// Bundled: the runtime does not ship it, so the fat jar must carry it.
+// Moving to a platform that ships its own Delta means moving delta-spark
+// from bundled to provided here, and nowhere else.
+// ---------------------------------------------------------------------------
+val providedDeps = Seq(
+  "org.apache.spark" %% "spark-sql" % sparkVersion % Provided
+)
+
+// Libraries the runtime already ships, so the fat jar must not carry them.
+// Each entry was confirmed present in the Spark image (ls /opt/spark/jars,
+// spark:4.1.2-scala2.13-java17-ubuntu). Spark puts its own jars first on the
+// classpath, so the image's copies are what actually run; bundled copies
+// would only be dead weight, at different versions (jackson 2.13.5 vs 2.21,
+// RoaringBitmap 0.9.25 vs 1.3.0). Re-check this list when the runtime
+// changes. Excluding something the runtime lacks fails only on the cluster,
+// with ClassNotFoundException.
+// Not affected: the local profile, which gets all of these through the
+// Provided spark-sql dependency.
+val providedByRuntime = Seq(
+  ExclusionRule("org.apache.hadoop"),          // client-api, client-runtime 3.4.2
+  ExclusionRule("org.apache.parquet"),         // 1.16.0; takes zstd-jni, aircompressor, jts, commons-pool 1.x with it
+  ExclusionRule("org.apache.logging.log4j"),   // image 2.24.3
+  ExclusionRule("org.slf4j"),                  // 2.0.17
+  ExclusionRule("com.fasterxml.jackson.core"), // image 2.21.x; jackson-datatype-jdk8 is NOT in the image, so it stays
+  ExclusionRule("org.xerial.snappy"),          // image 1.1.10.8
+  ExclusionRule("org.lz4"),                    // 1.8.0
+  ExclusionRule("org.roaringbitmap", "RoaringBitmap"),                       // image 1.3.0; shims unconfirmed, kept
+  ExclusionRule("org.scala-lang.modules", "scala-parallel-collections_2.13") // 1.2.0
+)
+
+val bundledDeps = Seq(
+  "io.delta"         %% "delta-spark_4.1"      % deltaVersion, // resolves to delta-spark_4.1_2.13
+  "org.apache.spark" %% "spark-sql-kafka-0-10" % sparkVersion
+).map(_.excludeAll(providedByRuntime: _*))
+// Applied to BOTH: hadoop, snappy, lz4 and slf4j arrive through Delta and
+// through the Kafka connector independently (see `pipeline/dependencyTree`).
+
+// JVM options Spark's own launcher adds on JDK 17
+// (org.apache.spark.launcher.JavaModuleOptions at v4.1.2).
+// spark-submit adds these itself on the cluster; a forked `sbt run` does not,
+// so the local profile must supply them.
+val sparkJdk17Options = Seq(
+  "-XX:+IgnoreUnrecognizedVMOptions",
+  "--add-modules=jdk.incubator.vector",
+  "--add-opens=java.base/java.lang=ALL-UNNAMED",
+  "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
+  "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+  "--add-opens=java.base/java.io=ALL-UNNAMED",
+  "--add-opens=java.base/java.net=ALL-UNNAMED",
+  "--add-opens=java.base/java.nio=ALL-UNNAMED",
+  "--add-opens=java.base/java.util=ALL-UNNAMED",
+  "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED",
+  "--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED",
+  "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
+  "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
+  "--add-opens=java.base/sun.nio.cs=ALL-UNNAMED",
+  "--add-opens=java.base/sun.security.action=ALL-UNNAMED",
+  "--add-opens=java.base/sun.util.calendar=ALL-UNNAMED",
+  "--add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED",
+  "-Djdk.reflect.useDirectMethodHandle=false",
+  "-Dio.netty.tryReflectionSetAccessible=true",
+  "-Dio.netty.allocator.type=pooled",
+  "-Dio.netty.handler.ssl.defaultEndpointVerificationAlgorithm=NONE",
+  "--enable-native-access=ALL-UNNAMED"
+)
+
+// Shared event shape. Deliberately dependency-free (handoff D4).
+lazy val events = (project in file("events"))
+  .settings(name := "turant-events")
+
+// Plain Scala app: Kafka producer + JDBC. Dependencies added in build step 5.
+lazy val simulator = (project in file("simulator"))
+  .dependsOn(events)
+  .settings(name := "turant-simulator")
+
+lazy val pipeline = (project in file("pipeline"))
+  .dependsOn(events)
+  .settings(
+    name := "turant-pipeline",
+    libraryDependencies ++= providedDeps ++ bundledDeps,
+
+    // ---- local profile: `sbt pipeline/run` ----
+    // Put Provided deps back on the run classpath (pattern from the
+    // sbt-assembly README, "% provided configuration").
+    Compile / run := Defaults.runTask(
+      Compile / fullClasspath,
+      Compile / run / mainClass,
+      Compile / run / runner
+    ).evaluated,
+    Compile / run / fork := true,
+    // By default sbt logs a forked process's stderr at Error level (sbt docs,
+    // "Forking"), and Spark logs to stderr, so every INFO line showed as
+    // [error]. Pass the output through unchanged instead.
+    Compile / run / outputStrategy := Some(StdoutOutput),
+    // `sbt run` IS the local profile, so environment-specific settings live
+    // here, not in code. new SparkConf() loads every spark.* Java system
+    // property (SparkConf.loadFromSystemProperties, v4.1.2).
+    // Project settings use the spark.turant.* prefix because spark-submit
+    // drops --conf keys that do not start with "spark." (SparkSubmitArguments,
+    // "Ignoring non-Spark config property"), so one key works in both profiles.
+    Compile / run / javaOptions ++= sparkJdk17Options ++ Seq(
+      "-Dspark.master=local[*]",
+      s"-Dspark.turant.storageRoot=${((ThisBuild / baseDirectory).value / "local-data").getAbsolutePath}",
+      // Quiet local logging. A file path, not a classpath resource, so the
+      // config never ends up in the fat jar (see the file's header).
+      s"-Dlog4j2.configurationFile=${((ThisBuild / baseDirectory).value / "conf" / "log4j2-local.properties").getAbsolutePath}"
+    ),
+
+    // ---- cluster profile: `sbt pipeline/assembly`, then spark-submit ----
+    // Written to <repo>/dist, which compose mounts into spark-client as /app.
+    assembly / assemblyOutputPath := (ThisBuild / baseDirectory).value / "dist" / "turant-pipeline.jar",
+    // The cluster ships scala-library 2.13; bundling a second copy invites conflicts.
+    assembly / assemblyOption ~= (_.withIncludeScala(false)),
+    assembly / assemblyMergeStrategy := {
+      // module-info.class is only read on the module path; on the classpath the
+      // JVM ignores it, and several jars ship their own, which would fail
+      // the default deduplicate rule.
+      case PathList(ps @ _*) if ps.last == "module-info.class" => MergeStrategy.discard
+      // Everything else keeps the default. In particular META-INF/services is
+      // merged with filterDistinctLines, which is what lets both Delta and the
+      // Kafka connector register their data sources in one jar.
+      case x =>
+        val default = (assembly / assemblyMergeStrategy).value
+        default(x)
+    }
+  )

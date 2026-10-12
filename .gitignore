@@ -1,0 +1,21 @@
+target/
+project/target/
+project/project/
+.bsp/
+.idea/
+.metals/
+.bloop/
+.vscode/
+
+# local[*] profile storage root (build.sbt: spark.turant.storageRoot)
+local-data/
+
+# docker cluster: shared storage, fat jar, spark user's home.
+# The directories exist in the repo (.gitkeep) so Docker never creates them
+# root-owned on first `compose up`; their contents are not committed.
+data/*
+!data/.gitkeep
+dist/*
+!dist/.gitkeep
+sparkhome/*
+!sparkhome/.gitkeep
