@@ -99,6 +99,12 @@ lazy val pipeline = (project in file("pipeline"))
       Compile / run / mainClass,
       Compile / run / runner
     ).evaluated,
+    // Same for `runMain`, needed once the module has more than one main class.
+    // It reuses run's runner, so it also gets the fork and javaOptions below.
+    Compile / runMain := Defaults.runMainTask(
+      Compile / fullClasspath,
+      Compile / run / runner
+    ).evaluated,
     Compile / run / fork := true,
     // By default sbt logs a forked process's stderr at Error level (sbt docs,
     // "Forking"), and Spark logs to stderr, so every INFO line showed as
