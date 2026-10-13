@@ -80,10 +80,33 @@ val sparkJdk17Options = Seq(
 lazy val events = (project in file("events"))
   .settings(name := "turant-events")
 
-// Plain Scala app: Kafka producer + JDBC. Dependencies added in build step 5.
+// Plain Scala app, never runs on the Spark cluster: Kafka producer + JDBC.
+// Its dependencies stay out of the pipeline jar (it does not dependOn this).
 lazy val simulator = (project in file("simulator"))
   .dependsOn(events)
-  .settings(name := "turant-simulator")
+  .settings(
+    name := "turant-simulator",
+    libraryDependencies ++= Seq(
+      "org.apache.kafka"  % "kafka-clients" % "3.9.1",
+      "org.postgresql"    % "postgresql"    % "42.7.14",
+      // JSON writer. Codecs are generated at compile time from the `events`
+      // case classes, so the wire format cannot drift from them (handoff D4).
+      // The macros module is needed only by the compiler, hence compile-internal
+      // (jsoniter-scala README).
+      "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-core"   % "2.40.1",
+      "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-macros" % "2.40.1" % "compile-internal",
+      // kafka-clients logs through SLF4J; without a provider it prints a
+      // warning and drops everything. Level set in the run profile below.
+      "org.slf4j"         % "slf4j-simple"  % "2.0.17",
+      "org.scalatest"    %% "scalatest"     % "3.2.20" % Test
+    ),
+    // ---- run profile: `sbt simulator/run` ----
+    Compile / run / fork := true,
+    Compile / run / outputStrategy := Some(StdoutOutput),
+    Compile / run / javaOptions ++= Seq(
+      "-Dorg.slf4j.simpleLogger.defaultLogLevel=warn"
+    )
+  )
 
 lazy val pipeline = (project in file("pipeline"))
   .dependsOn(events)
