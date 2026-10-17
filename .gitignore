@@ -19,3 +19,6 @@ dist/*
 !dist/.gitkeep
 sparkhome/*
 !sparkhome/.gitkeep
+
+# simulator run manifests (SimConfig.runsDir)
+sim-runs/
