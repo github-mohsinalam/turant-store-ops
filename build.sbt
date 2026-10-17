@@ -103,6 +103,9 @@ lazy val simulator = (project in file("simulator"))
     // ---- run profile: `sbt simulator/run` ----
     Compile / run / fork := true,
     Compile / run / outputStrategy := Some(StdoutOutput),
+    // The forked JVM's working directory. Without this it is simulator/, so
+    // relative paths (--runs-dir, default sim-runs) land in simulator/sim-runs.
+    Compile / run / baseDirectory := (ThisBuild / baseDirectory).value,
     Compile / run / javaOptions ++= Seq(
       "-Dorg.slf4j.simpleLogger.defaultLogLevel=warn"
     )
