@@ -145,6 +145,7 @@ lazy val pipeline = (project in file("pipeline"))
     Compile / run / javaOptions ++= sparkJdk17Options ++ Seq(
       "-Dspark.master=local[*]",
       s"-Dspark.turant.storageRoot=${((ThisBuild / baseDirectory).value / "local-data").getAbsolutePath}",
+      "-Dspark.turant.kafkaBootstrap=localhost:9092",
       // Quiet local logging. A file path, not a classpath resource, so the
       // config never ends up in the fat jar (see the file's header).
       s"-Dlog4j2.configurationFile=${((ThisBuild / baseDirectory).value / "conf" / "log4j2-local.properties").getAbsolutePath}"
