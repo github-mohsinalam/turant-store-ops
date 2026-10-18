@@ -21,7 +21,7 @@ object WallTime extends SimTime {
 
 /** What a run produced. `unreleased` are emissions still queued at stop:
  * their orders were cut short, and look like stalls to the pipeline, so the
- * manifest records them .
+ * manifest records them (handoff D3).
  */
 final case class RunResult(ordersPlanned: Int, emissionsReleased: Int, unreleased: Vector[Emission])
 
@@ -30,15 +30,18 @@ final case class RunResult(ordersPlanned: Int, emissionsReleased: Int, unrelease
  * @param planOrder  the planner: arrival time to full plan
  * @param nextGapMs  time until the next order arrives (background traffic shape)
  * @param release    sends one emission; second argument is the actual release
- *                   instant, which becomes receive_ts
+ *                   instant, which becomes receive_ts (handoff D3)
  * @param onPlanned  called once per planned order (the manifest hooks in here)
+ * @param fixedArrivals scenario orders: (offset from start in ms, planner).
+ *                   Planned when due, alongside the background arrivals.
  */
 final class Scheduler(
                        time: SimTime,
                        planOrder: Instant => OrderPlan,
                        nextGapMs: () => Long,
                        release: (Emission, Instant) => Unit,
-                       onPlanned: OrderPlan => Unit = _ => ()
+                       onPlanned: OrderPlan => Unit = _ => (),
+                       fixedArrivals: Vector[(Long, Instant => OrderPlan)] = Vector.empty
                      ) {
 
   // Longest single sleep, so a stop request (Ctrl+C) is noticed within this.
@@ -62,12 +65,19 @@ final class Scheduler(
   }
 
   /** Runs until `stopAt` (if given) or until `stopRequested()` turns true.
-   * At stop, nothing more is planned or released .
+   * At stop, nothing more is planned or released (handoff D3: truncate).
    */
   def run(start: Instant, stopAt: Option[Instant], stopRequested: () => Boolean): RunResult = {
     var nextArrival = start.plusMillis(nextGapMs())
+    var fixed       = fixedArrivals.sortBy(_._1).map { case (offsetMs, plan) => (start.plusMillis(offsetMs), plan) }
     var planned     = 0
     var released    = 0
+
+    def accept(plan: OrderPlan): Unit = {
+      onPlanned(plan)
+      plan.emissions.foreach(enqueue)
+      planned += 1
+    }
 
     def shouldStop(now: Instant): Boolean =
       stopRequested() || stopAt.exists(s => !now.isBefore(s))
@@ -75,13 +85,15 @@ final class Scheduler(
     var now = time.now()
     while (!shouldStop(now)) {
 
-      // 1. Plan every order whose arrival time has come.
+      // 1. Plan every order whose arrival time has come: background, then scenario.
       while (!nextArrival.isAfter(now)) {
-        val plan = planOrder(nextArrival)
-        onPlanned(plan)
-        plan.emissions.foreach(enqueue)
-        planned += 1
+        accept(planOrder(nextArrival))
         nextArrival = nextArrival.plusMillis(nextGapMs())
+      }
+      while (fixed.nonEmpty && !fixed.head._1.isAfter(now)) {
+        val (at, plan) = fixed.head
+        accept(plan(at))
+        fixed = fixed.tail
       }
 
       // 2. Release everything now due, earliest first.
@@ -91,7 +103,7 @@ final class Scheduler(
       }
 
       // 3. Sleep until the next thing is due, but never longer than MaxSleepMs.
-      val nextDue = Seq(Some(nextArrival), queue.headOption.map(_.emission.publishAt), stopAt).flatten
+      val nextDue = Seq(Some(nextArrival), fixed.headOption.map(_._1), queue.headOption.map(_.emission.publishAt), stopAt).flatten
         .minBy(_.toEpochMilli)
       val cap = now.plusMillis(MaxSleepMs)
       time.sleepUntil(if (nextDue.isBefore(cap)) nextDue else cap)

@@ -33,7 +33,7 @@ class SchedulerSpec extends AnyFunSuite {
   private val OffsetsMs = Vector(0L, 1000L, 2500L)
 
   /** A scheduler wired to a fake clock and a stub planner, recording everything. */
-  private final class Harness(gapMs: Long = 1000L) {
+  private final class Harness(gapMs: Long = 1000L, fixedOffsetsMs: Vector[Long] = Vector.empty) {
     val time     = new FakeTime(t0)
     val arrivals = ArrayBuffer.empty[Instant]
     val planned  = ArrayBuffer.empty[OrderPlan]
@@ -50,7 +50,8 @@ class SchedulerSpec extends AnyFunSuite {
     }
 
     val scheduler = new Scheduler(time, planOrder, () => gapMs,
-      (e, at) => released += ((e, at)), p => planned += p)
+      (e, at) => released += ((e, at)), p => planned += p,
+      fixedArrivals = fixedOffsetsMs.map(offset => (offset, planOrder)))
 
     def allEmissions: Vector[Emission] = planned.toVector.flatMap(_.emissions)
   }
@@ -71,8 +72,9 @@ class SchedulerSpec extends AnyFunSuite {
     val h = new Harness()
     h.scheduler.run(t0, Some(stop10s), () => false)
     // A stable sort keeps the planning order among equal times, which is the
-    // enqueue order, which is what `seq` encodes.
-    val expected = h.allEmissions.sortBy(_.publishAt.toEpochMilli).filter(_.publishAt.isBefore(stop10s))
+    // enqueue order, which is what `seq` encodes. Filtering first keeps that
+    // order too (filter never reorders), and sorts fewer elements.
+    val expected = h.allEmissions.filter(_.publishAt.isBefore(stop10s)).sortBy(_.publishAt.toEpochMilli)
     val order = h.released.map(r => id(r._1))
     assert(order == expected.map(id))
     assert(order.indexOf("o1-e2") < order.indexOf("o2-e1"), "both due at t0+2s; o1-e2 was queued first")
@@ -93,6 +95,15 @@ class SchedulerSpec extends AnyFunSuite {
     assert(r.unreleased.map(id) == Vector("o9-e2", "o8-e3", "o9-e3"), "earliest first")
     assert(r.emissionsReleased == h.released.size)
     assert(r.emissionsReleased + r.unreleased.size == h.allEmissions.size)
+  }
+
+  test("scenario orders arrive at start + offset, alongside background; one at stopAt is not planned") {
+    val h = new Harness(fixedOffsetsMs = Vector(4200L, 1500L, 1500L, 10000L))
+    val r = h.scheduler.run(t0, Some(stop10s), () => false)
+    val background = (1 to 9).map(i => t0.plusSeconds(i.toLong))
+    val scenario   = Vector(1500L, 1500L, 4200L).map(ms => t0.plusMillis(ms))
+    assert(h.arrivals.sortBy(_.toEpochMilli) == (background ++ scenario).sortBy(_.toEpochMilli))
+    assert(r.ordersPlanned == 12)
   }
 
   test("never sleeps more than 500 ms, so a stop request is noticed within half a second") {
