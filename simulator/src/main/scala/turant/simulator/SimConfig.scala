@@ -9,6 +9,7 @@ import java.nio.file.{Path, Paths}
  * JVM, and -D flags given to sbt configure sbt's JVM, not the fork.
  *
  *   sbt "simulator/run --seed=7 --orders-per-minute=12 --run-seconds=300"
+ *   sbt "simulator/run --scenario=stall"      (runs for the scenario's duration)
  *
  * `--kafka.<name>=<value>` passes any producer setting straight through
  * (e.g. security settings for a managed Kafka), so moving environments needs
@@ -24,7 +25,8 @@ final case class SimConfig(
                             storeId: String,
                             seed: Long,
                             ordersPerMinute: Double,
-                            runSeconds: Option[Long],     // None: run until stopped (Ctrl+C)
+                            runSeconds: Option[Long],     // None: the scenario's duration, else until stopped (Ctrl+C)
+                            scenario: Option[String],     // a name in Scenarios.All, run on top of background
                             runsDir: Path,                // one subdirectory per run, holding its manifest
                             kafkaOverrides: Map[String, String]
                           )
@@ -34,7 +36,7 @@ object SimConfig {
   val Defaults: SimConfig = SimConfig(
     bootstrapServers   = "localhost:9092",
     topic              = "order.events",
-    expectedPartitions = 3,
+    expectedPartitions = 3,                 // handoff D1
     jdbcUrl            = "jdbc:postgresql://localhost:5433/turant",
     jdbcUser           = "turant",
     jdbcPassword       = "turant",
@@ -42,6 +44,7 @@ object SimConfig {
     seed               = 42L,
     ordersPerMinute    = 6.0,
     runSeconds         = None,
+    scenario           = None,
     runsDir            = Paths.get("sim-runs"),
     kafkaOverrides     = Map.empty
   )
@@ -68,6 +71,7 @@ object SimConfig {
         case "seed"                => c.copy(seed = value.toLong)
         case "orders-per-minute"   => c.copy(ordersPerMinute = positive(key, value.toDouble))
         case "run-seconds"         => c.copy(runSeconds = Some(positive(key, value.toLong)))
+        case "scenario"            => c.copy(scenario = Some(Scenarios.named(value).name)) // fails on unknown names
         case "runs-dir"            => c.copy(runsDir = Paths.get(value))
         case k if k.startsWith(KafkaPrefix) =>
           c.copy(kafkaOverrides = c.kafkaOverrides + (k.stripPrefix(KafkaPrefix) -> value))

@@ -49,6 +49,7 @@ object Manifest {
                                seed: Long,
                                orders_per_minute: Double,
                                run_seconds: Option[Long], // omitted when the run is open-ended
+                               scenario: Option[String],  // omitted for background-only runs
                                store_id: String,
                                topic: String,
                                catalogue_size: Int
@@ -67,7 +68,8 @@ object Manifest {
                                  record: String,
                                  order_id: String,
                                  received_at: Instant,
-                                 outcome: String,
+                                 outcome: String,               // delivered, cancelled or stalled
+                                 faults: Seq[AppliedFault],     // [] for background orders
                                  events: Seq[PlannedEvent]
                                )
 
@@ -109,7 +111,7 @@ object Manifest {
   }
 
   private def toRecord(plan: OrderPlan): OrderPlanned =
-    OrderPlanned("order_planned", plan.orderId, plan.receivedAt, plan.outcome,
+    OrderPlanned("order_planned", plan.orderId, plan.receivedAt, plan.outcome, plan.faults,
       plan.emissions.collect { case e: EventEmission =>
         PlannedEvent(e.draft.event_id, e.draft.event_type, e.trueTime, e.draft.event_ts, e.publishAt)
       })
