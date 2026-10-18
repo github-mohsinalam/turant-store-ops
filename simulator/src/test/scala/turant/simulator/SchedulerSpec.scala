@@ -115,4 +115,15 @@ class SchedulerSpec extends AnyFunSuite {
     assert(lateBy >= 0 && lateBy <= 500L, s"stopped $lateBy ms after the request")
     assert(r.ordersPlanned == 0)
   }
+
+
+  test("preloaded emissions (price changes) are released at their own time") {
+    val time     = new FakeTime(t0)
+    val released = ArrayBuffer.empty[(Emission, Instant)]
+    val change   = PriceChange("SKU-X", "DEL-07", BigDecimal("9.99"), t0.plusMillis(2500))
+    val scheduler = new Scheduler(time, at => OrderPlan("o", at, "delivered", Vector.empty), () => 3600000L,
+      (e, at) => released += ((e, at)), preloaded = Vector(change))
+    scheduler.run(t0, Some(t0.plusSeconds(10)), () => false)
+    assert(released.toVector == Vector((change, t0.plusMillis(2500))))
+  }
 }

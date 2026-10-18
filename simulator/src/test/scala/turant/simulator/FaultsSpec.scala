@@ -9,7 +9,7 @@ import java.util.Random
 /** The fault transformations, checked on real planner output.
  *
  * Plans come from the planner with randomBranches = false (scenario orders),
- * so every stage a fault can target is present.
+ * so every stage a stall can target is present.
  */
 class FaultsSpec extends AnyFunSuite {
 
@@ -167,5 +167,58 @@ class FaultsSpec extends AnyFunSuite {
     // then goes 1 ms after that stalled picking_started, not the original one.
     assert(ms(events(q).find(isReceived).get.publishAt) == ms(received.trueTime) + 180000L + 1L)
     assert(q.faults.map(_.name) == Vector("stall", "out_of_order"), "applied, and recorded, in layer order")
+  }
+
+  // ---- late
+
+  private def isHandheld(e: EventEmission): Boolean = Late.Handheld(e.draft.event_type)
+
+  test("device_offline: handheld events due before the reconnect are all published AT it; nothing else moves") {
+    for (lateMs <- Seq(60000L, 25 * 60000L); p <- scenarioPlans(12)) {
+      val before    = events(p)
+      val after     = events(Late(Late.DeviceOffline(lateMs)).applyTo(p))
+      val offlineAt = before.filter(isHandheld).map(_.trueTime).minBy(_.toEpochMilli)
+      val reconnect = offlineAt.plusMillis(lateMs)
+
+      for ((b, a) <- before.zip(after)) {
+        assert(a.draft == b.draft && a.trueTime == b.trueTime, "event_ts and true time stay true")
+        val held = isHandheld(b) && b.publishAt.isBefore(reconnect)
+        assert(a.publishAt == (if (held) reconnect else b.publishAt), s"${b.draft.event_type}, late $lateMs")
+      }
+    }
+  }
+
+  test("device_offline for 25 min holds every handheld event (the whole picking flow), and rider_assigned overtakes them") {
+    val p         = scenarioPlans(13, 1).head
+    val q         = Late(Late.DeviceOffline(25 * 60000L)).applyTo(p)
+    val handheld  = events(q).filter(isHandheld)
+    val rider     = events(q).find(_.draft.event_type == RiderAssigned).get
+    assert(handheld.map(_.publishAt).distinct.size == 1, "one flush instant")
+    assert(rider.publishAt.isBefore(handheld.head.publishAt), "fleet event reaches the wire before the picking events")
+    assert(q.faults.head.params("held_events") == handheld.size.toString)
+  }
+
+  test("backdated: the whole order moves back L in true time, event_ts and checkout_ts; publishing is unchanged") {
+    val lateMs = 25L * 3600 * 1000
+    for (p <- scenarioPlans(14, 50)) {
+      val q = Late(Late.Backdated(lateMs)).applyTo(p)
+      for ((b, a) <- events(p).zip(events(q))) {
+        assert(ms(a.trueTime) == ms(b.trueTime) - lateMs)
+        assert(ms(a.draft.event_ts) == ms(b.draft.event_ts) - lateMs)
+        assert(a.draft.payload.checkout_ts.map(ms) == b.draft.payload.checkout_ts.map(ms(_) - lateMs))
+        assert(a.publishAt == b.publishAt, "published as planned, so every event arrives L late")
+        assert(a.draft.event_id == b.draft.event_id && a.draft.order_id == b.draft.order_id)
+      }
+      assert(ms(q.receivedAt) == ms(p.receivedAt) - lateMs)
+    }
+  }
+
+  test("layering: the outage starts at the STALLED picking_started; lateMs must be > 0") {
+    val p        = scenarioPlans(15, 1).head
+    val received = events(p).find(isReceived).get
+    val q = Fault.applyAll(p, Seq(Late(Late.DeviceOffline(25 * 60000L)), Stall(StallGap.NotStarted, Some(60000L))))
+    assert(q.faults.last.params("offline_at") == received.trueTime.plusMillis(180000L).toString)
+    assertThrows[IllegalArgumentException](Late.DeviceOffline(0L))
+    assertThrows[IllegalArgumentException](Late.Backdated(-1L))
   }
 }

@@ -115,4 +115,34 @@ class PlannerSpec extends AnyFunSuite {
     val ps = (0 until 100).map(i => planner.plan(t0.plusSeconds(i.toLong)))
     assert(ps.forall(p => drafts(p).head.payload.lines.get.size <= 2))
   }
+
+
+  // ---- prices as of checkout (price_change support)
+
+  test("PriceBook: the price in force at an instant; changes must be recorded in time order") {
+    val book = new PriceBook(catalogue)
+    val sku  = catalogue.head.sku
+    val old  = catalogue.head.price
+    book.record(sku, t0, BigDecimal("1.00"))
+    assert(book.priceAt(sku, t0.minusMillis(1)) == old)
+    assert(book.priceAt(sku, t0) == BigDecimal("1.00"), "valid from the change instant, inclusive")
+    assert(book.current(sku) == BigDecimal("1.00"))
+    assertThrows[IllegalArgumentException](book.record(sku, t0.minusSeconds(1), BigDecimal("2.00")))
+    assertThrows[NoSuchElementException](book.priceAt("SKU-NOPE", t0))
+  }
+
+  test("explicit lines and checkout lead; order_value uses the price at checkout_ts, not at planning") {
+    val book    = new PriceBook(catalogue)
+    val item    = catalogue.head
+    val planner = new OrderPlanner(catalogue, "DEL-07", new Random(16), Some(book))
+    book.record(item.sku, t0, BigDecimal("1.00")) // the price change, at t0
+    val spec = OrderSpec(randomBranches = false, lines = Some(Vector(item.sku -> 2)), checkoutLeadMs = Some(10000L))
+
+    val before = drafts(planner.plan(t0.plusSeconds(5), spec)).head  // checkout t0 - 5 s: old price
+    val after  = drafts(planner.plan(t0.plusSeconds(15), spec)).head // checkout t0 + 5 s: new price
+    assert(before.payload.checkout_ts.contains(t0.minusSeconds(5)))
+    assert(before.payload.lines.get.map(l => (l.sku, l.qty)) == Seq(item.sku -> 2))
+    assert(before.payload.order_value.contains((item.price * 2).setScale(2)))
+    assert(after.payload.order_value.contains(BigDecimal("2.00")))
+  }
 }

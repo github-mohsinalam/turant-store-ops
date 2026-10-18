@@ -8,11 +8,12 @@ final case class AppliedFault(name: String, params: Map[String, String])
 /** A fault is a pure function from plan to plan (faults mutate
  * the plan; one scheduler releases it).
  *
- * Faults are applied in layer order, by which of the three times they touch:
- * reality first (all three), then the device clock (event_ts), then delivery
- * (publishAt), then duplication (extra emissions). In that order a stalled
- * order whose handheld is also offline is delayed once by the stall and then
- * held by the outage, never the other way round.
+ * Faults are applied in layer order, by what they change: reality first (all
+ * three times), then the device clock (event_ts), then delivery (how long
+ * after the true time an event reaches the wire), then duplication (extra
+ * emissions). In that order a stalled order whose handheld is also offline is
+ * delayed once by the stall and then held by the outage, never the other way
+ * round.
  *
  * A fault that does not apply to a plan (the targeted stage is absent, e.g.
  * the order was cancelled first) returns the plan unchanged and records
@@ -27,7 +28,7 @@ object Fault {
   sealed abstract class Layer(val rank: Int)
   case object Reality     extends Layer(0) // trueTime, event_ts and publishAt together
   case object DeviceClock extends Layer(1) // event_ts only
-  case object Delivery    extends Layer(2) // publishAt only
+  case object Delivery    extends Layer(2) // publishAt - trueTime (see Late.Backdated)
   case object Duplication extends Layer(3) // adds emissions
 
   /** Stable sort: faults in the same layer keep the order given. */
@@ -175,4 +176,79 @@ object OutOfOrder {
     require(k >= 1, s"k must be >= 1, got $k")
   }
   case object MissingReceived extends Mode
+}
+
+/** Data that reaches the wire late (layer Delivery). The event happened on
+ * time and its event_ts is true; only its arrival is late.
+ *
+ *   DeviceOffline(lateMs): the picker's handheld goes offline at its first
+ *     event and reconnects lateMs later, then flushes its buffer: every
+ *     handheld event due before the reconnect is published AT the
+ *     reconnect, in lifecycle order (the scheduler's seq tie-break). Only
+ *     handheld events are held (picking_started, line_*,
+ *     packed); rider_assigned comes from the fleet service and is published
+ *     on time, so it can reach the wire before the order's picking events.
+ *     Real waiting: the run must last longer than lateMs.
+ *
+ *   Backdated(lateMs): the whole order happened lateMs earlier than planned
+ *     (true time, event_ts and checkout_ts all move back) and is published
+ *     as planned. Same effect on the wire (every event lateMs late) without
+ *     waiting, so it works for 25 h. Limits: order_id keeps the ULID minted
+ *     at plan time (ids are opaque, handoff 6; nothing may sort by them),
+ *     and order_value uses the price at plan time, not at the backdated
+ *     checkout.
+ */
+final case class Late(mode: Late.Mode) extends Fault {
+
+  val layer: Fault.Layer = Fault.Delivery
+
+  def applyTo(plan: OrderPlan): OrderPlan = {
+    val events = plan.emissions.collect { case e: EventEmission => e }
+    val others = plan.emissions.filterNot(_.isInstanceOf[EventEmission])
+
+    mode match {
+      case Late.DeviceOffline(lateMs) =>
+        val handheld = events.filter(e => Late.Handheld(e.draft.event_type))
+        if (handheld.isEmpty) plan
+        else {
+          val offlineAt = handheld.minBy(_.trueTime.toEpochMilli).trueTime
+          val reconnect = offlineAt.plusMillis(lateMs)
+          def isHeld(e: EventEmission): Boolean =
+            Late.Handheld(e.draft.event_type) && e.publishAt.isBefore(reconnect)
+          plan.copy(
+            emissions = others ++ events.map(e => if (isHeld(e)) e.copy(publishAt = reconnect) else e),
+            faults = plan.faults :+ AppliedFault("late", Map(
+              "mode" -> "device_offline", "late_ms" -> lateMs.toString,
+              "offline_at" -> offlineAt.toString, "reconnect_at" -> reconnect.toString,
+              "held_events" -> events.count(isHeld).toString)))
+        }
+
+      case Late.Backdated(lateMs) =>
+        val moved = events.map { e =>
+          val d = e.draft
+          e.copy(
+            draft    = d.copy(event_ts = d.event_ts.minusMillis(lateMs),
+              payload = d.payload.copy(checkout_ts = d.payload.checkout_ts.map(_.minusMillis(lateMs)))),
+            trueTime = e.trueTime.minusMillis(lateMs))
+        }
+        plan.copy(
+          receivedAt = plan.receivedAt.minusMillis(lateMs),
+          emissions  = others ++ moved,
+          faults     = plan.faults :+ AppliedFault("late", Map(
+            "mode" -> "backdated", "late_ms" -> lateMs.toString)))
+    }
+  }
+}
+
+object Late {
+  sealed trait Mode
+  final case class DeviceOffline(lateMs: Long) extends Mode {
+    require(lateMs > 0, s"lateMs must be > 0, got $lateMs")
+  }
+  final case class Backdated(lateMs: Long) extends Mode {
+    require(lateMs > 0, s"lateMs must be > 0, got $lateMs")
+  }
+
+  /** Events produced by the picker's handheld or the packing station (handoff 5.1). */
+  val Handheld: Set[String] = Set(PickingStarted, LinePicked, LineUnavailable, Packed)
 }

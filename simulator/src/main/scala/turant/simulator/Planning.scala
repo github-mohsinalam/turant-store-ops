@@ -5,6 +5,7 @@ import turant.events.{EventDraft, EventType, OrderLine}
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.Random
+import scala.collection.mutable
 
 
 object SimClock {
@@ -14,8 +15,8 @@ object SimClock {
   def now(): Instant = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 }
 
-/** Something the scheduler releases at `publishAt`. Step 6 adds a catalogue
- * price change as a second kind.
+/** Something the scheduler releases at `publishAt`: an order event, or a
+ * catalogue price change.
  */
 sealed trait Emission { def publishAt: Instant }
 
@@ -26,6 +27,38 @@ sealed trait Emission { def publishAt: Instant }
  * @param publishAt  when it goes to Kafka (later under late)
  */
 final case class EventEmission(draft: EventDraft, trueTime: Instant, publishAt: Instant) extends Emission
+
+/** A catalogue price change, released by the scheduler like an event. On
+ * release, Main runs the UPDATE in Postgres and records the new price in the
+ * PriceBook at the release instant.
+ */
+final case class PriceChange(sku: String, storeId: String, newPrice: BigDecimal, publishAt: Instant) extends Emission
+
+/** Price history per SKU, so an order is priced as of its checkout_ts, not as
+ * of when it is planned (handoff 5.3). Starts from the catalogue as loaded,
+ * taken to have been the price all along. Mutable; used only from the
+ * scheduler's thread.
+ */
+final class PriceBook(catalogue: Vector[CatalogueItem]) {
+  // sku -> versions (valid from, epoch ms; price), in time order
+  private val history: mutable.Map[String, Vector[(Long, BigDecimal)]] =
+    mutable.Map(catalogue.map(i => i.sku -> Vector((Long.MinValue, i.price))): _*)
+
+  /** The price of the latest version valid from at or before `at`. */
+  def priceAt(sku: String, at: Instant): BigDecimal =
+    versions(sku).takeWhile(_._1 <= at.toEpochMilli).last._2
+
+  def current(sku: String): BigDecimal = versions(sku).last._2
+
+  def record(sku: String, validFrom: Instant, price: BigDecimal): Unit = {
+    val vs = versions(sku)
+    require(validFrom.toEpochMilli >= vs.last._1, s"price changes for $sku must be recorded in time order")
+    history(sku) = vs :+ ((validFrom.toEpochMilli, price))
+  }
+
+  private def versions(sku: String): Vector[(Long, BigDecimal)] =
+    history.getOrElse(sku, throw new NoSuchElementException(s"unknown SKU $sku"))
+}
 
 /** Everything planned for one order. `outcome` (delivered, cancelled, stalled)
  * and `faults` are recorded in the manifest.
@@ -40,10 +73,16 @@ final case class OrderPlan(
 
 /** What a scenario pins down about an order. Background orders use the default.
  * `randomBranches = false`: no line_unavailable, no random cancellation, so a
- * fault aimed at a later stage always finds it. (Step 6 increment 4 adds
- * explicit lines and checkout lead.)
+ * fault aimed at a later stage always finds it.
+ * `lines`: (sku, qty) instead of a weighted draw.
+ * `checkoutLeadMs`: how long before arrival the checkout happened, instead
+ * of a random 2 to 10 s; lets a scenario put a price change between the two.
  */
-final case class OrderSpec(randomBranches: Boolean = true)
+final case class OrderSpec(
+                            randomBranches: Boolean = true,
+                            lines: Option[Vector[(String, Int)]] = None,
+                            checkoutLeadMs: Option[Long] = None
+                          )
 
 object OrderSpec {
   val Background: OrderSpec = OrderSpec()
@@ -55,20 +94,29 @@ object OrderSpec {
  * `random`, in a fixed order, so the same seed and catalogue give the same
  * orders. Ids come from `Ids`, which is deliberately unseeded.
  */
-final class OrderPlanner(catalogue: Vector[CatalogueItem], storeId: String, random: Random) {
+final class OrderPlanner(
+                          catalogue: Vector[CatalogueItem],
+                          storeId: String,
+                          random: Random,
+                          prices: Option[PriceBook] = None // shared with Main when prices change during a run
+                        ) {
   import OrderPlanner._
 
   require(catalogue.nonEmpty, "planner needs a catalogue")
+
+  private val priceBook = prices.getOrElse(new PriceBook(catalogue))
+  private val bySku     = catalogue.map(i => i.sku -> i).toMap
 
   private val skuWeights: Vector[Double] =
     catalogue.map(item => CategoryWeight.getOrElse(item.category, 1.0))
 
   def plan(receivedAt: Instant, spec: OrderSpec = OrderSpec.Background): OrderPlan = {
-    val checkoutAt = receivedAt.minusMillis(millisBetween(2, 10))
+    val checkoutAt = receivedAt.minusMillis(spec.checkoutLeadMs.getOrElse(millisBetween(2, 10)))
     val orderId    = Ids.orderId(checkoutAt.toEpochMilli)
-    val picked     = drawLines()
+    val picked     = spec.lines.fold(drawLines())(explicitLines)
     val lines      = picked.map(_._2)
-    val orderValue = picked.map { case (item, line) => item.price * line.qty }.sum.setScale(2)
+    // Priced as of checkout , which may precede a price change.
+    val orderValue = picked.map { case (item, line) => priceBook.priceAt(item.sku, checkoutAt) * line.qty }.sum.setScale(2)
     val distanceKm = (5 + random.nextInt(36)) / 10.0 // 0.5 to 4.0 km
 
     // Build the full lifecycle as stages, each a group of events in time order.
@@ -137,6 +185,12 @@ final class OrderPlanner(catalogue: Vector[CatalogueItem], storeId: String, rand
     }
   }
 
+  private def explicitLines(spec: Vector[(String, Int)]): Vector[(CatalogueItem, OrderLine)] =
+    spec.zipWithIndex.map { case ((sku, qty), i) =>
+      val item = bySku.getOrElse(sku, throw new IllegalArgumentException(s"scenario SKU $sku is not in the catalogue"))
+      (item, OrderLine(s"L${i + 1}", sku, qty))
+    }
+
   private def weightedIndex(weights: Vector[Double]): Int = {
     val r = random.nextDouble() * weights.sum
     var acc = 0.0
@@ -163,7 +217,7 @@ object OrderPlanner {
    * Traffic shape, not catalogue data : festive categories dominate Diwali baskets.
    * Heavier weight = more likely to be in an order, so price
    * changes on these SKUs actually hit in-flight orders.
-  */
+   */
   val CategoryWeight: Map[String, Double] = Map(
     "decor" -> 5.0, "sweets" -> 4.0, "pooja" -> 4.0,
     "dairy" -> 3.0, "staples" -> 3.0, "snacks" -> 3.0,

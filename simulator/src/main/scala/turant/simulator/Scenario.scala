@@ -6,6 +6,12 @@ package turant.simulator
  */
 final case class ScenarioOrder(atOffsetMs: Long, spec: OrderSpec, faults: Seq[Fault])
 
+/** A catalogue price change at a fixed offset from the run's start. The new
+ * price is the SKU's price at run start times `factor`, rounded to paise, so
+ * a factor of 1 restores it.
+ */
+final case class ScenarioPriceChange(atOffsetMs: Long, sku: String, factor: BigDecimal)
+
 /** A named, seeded script of orders and faults, run once on top of background
  * traffic . Background keeps the watermark moving, as in a real run.
  *
@@ -13,7 +19,13 @@ final case class ScenarioOrder(atOffsetMs: Long, spec: OrderSpec, faults: Seq[Fa
  *                   scenario exists to produce to be released. Later events
  *                   (e.g. delivered) may be truncated; the manifest says so.
  */
-final case class Scenario(name: String, description: String, orders: Vector[ScenarioOrder], durationMs: Long)
+final case class Scenario(
+                           name: String,
+                           description: String,
+                           orders: Vector[ScenarioOrder],
+                           durationMs: Long,
+                           priceChanges: Vector[ScenarioPriceChange] = Vector.empty
+                         )
 
 object Scenarios {
 
@@ -44,7 +56,7 @@ object Scenarios {
     durationMs = 20 * Min
   )
 
-  /** order_received delivered late or never .
+  /** order_received delivered late or never (handoff 9.1).
    *
    *   +30 s   received after 1 other event (after picking_started)
    *   +60 s   received after 3 other events
@@ -72,7 +84,65 @@ object Scenarios {
     durationMs = 10 * Min
   )
 
-  val All: Map[String, Scenario] = Seq(stall, outOfOrder).map(s => s.name -> s).toMap
+  private val Hour = 60 * Min
+
+  /** Late data either side of each allowance in handoff 4 (ops 30 min,
+   * finance 24 h; the ops value is open for Stage 4).
+   *
+   *   +30 s   handheld offline 25 min, then flushes (inside 30 min)
+   *   +60 s   handheld offline 35 min, then flushes (outside 30 min)
+   *   +90 s   whole order backdated 23 h (inside 24 h)
+   *   +120 s  whole order backdated 25 h (outside 24 h)
+   *
+   * Duration 40 min: the 35-min outage starts at that order's
+   * picking_started (<= 60 s + 90 s) and so reconnects by about 37.5 min.
+   */
+  val late: Scenario = Scenario(
+    name = "late",
+    description = "late data either side of the 30 min and 24 h allowances: two handheld outages, two backdated orders",
+    orders = Vector(
+      ScenarioOrder(30 * 1000L,  Exact, Seq(Late(Late.DeviceOffline(25 * Min)))),
+      ScenarioOrder(60 * 1000L,  Exact, Seq(Late(Late.DeviceOffline(35 * Min)))),
+      ScenarioOrder(90 * 1000L,  Exact, Seq(Late(Late.Backdated(23 * Hour)))),
+      ScenarioOrder(120 * 1000L, Exact, Seq(Late(Late.Backdated(25 * Hour))))
+    ),
+    durationMs = 40 * Min
+  )
+
+  private val Milk = "SKU-MILK-1L"
+
+  /** Mid-order price changes (Stage 2's close-and-open, Stage 3's "an order
+   * placed before a discount keeps the old price"). Each scenario order buys
+   * only SKU-MILK-1L x 2, so its order_value / 2 is the unit price it paid.
+   *
+   *   +50 s     order A checks out
+   *   +55 s     price x 0.90                      (between A's checkout and arrival)
+   *   +60 s     order A arrives: old price
+   *   +80/90 s  order B checks out / arrives: discounted price
+   *   +120.0 s  price x 1.10   } two changes 200 ms apart: Stage 2's
+   *   +120.2 s  price x 1.00   } "two changes to one SKU in one batch";
+   *                              the second restores the run-start price
+   *   +140/150 s order C checks out / arrives: original price again
+   *
+   * Restoring leaves the catalogue as it was, so the scenario can be re-run.
+   * A run stopped before +120.2 s leaves the discount in place.
+   */
+  val priceChange: Scenario = Scenario(
+    name = "price_change",
+    description = "SKU-MILK-1L discounted between an order's checkout and its arrival, then changed twice in 200 ms",
+    orders = Vector(60, 90, 150).map { s =>
+      ScenarioOrder(s * 1000L, OrderSpec(randomBranches = false, lines = Some(Vector(Milk -> 2)),
+        checkoutLeadMs = Some(10 * 1000L)), Seq.empty)
+    },
+    durationMs = 4 * Min,
+    priceChanges = Vector(
+      ScenarioPriceChange(55 * 1000L, Milk, BigDecimal("0.90")),
+      ScenarioPriceChange(120 * 1000L, Milk, BigDecimal("1.10")),
+      ScenarioPriceChange(120 * 1000L + 200L, Milk, BigDecimal("1.00"))
+    )
+  )
+
+  val All: Map[String, Scenario] = Seq(stall, outOfOrder, late, priceChange).map(s => s.name -> s).toMap
 
   def named(name: String): Scenario =
     All.getOrElse(name, throw new IllegalArgumentException(

@@ -1,6 +1,7 @@
 package turant.pipeline
 
 import org.apache.spark.sql.Encoders
+import org.apache.spark.sql.expressions.Window
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.types.StructType
 import turant.events.OrderEvent
@@ -20,6 +21,10 @@ import turant.events.OrderEvent
  *   E. out_of_order: exactly k of the order's events sit at lower offsets
  *      than its order_received, which is still first in event time;
  *      missing_received: no order_received, the rest present
+ *   F. late: lateness on the wire (receive_ts - event_ts) is late_ms for the
+ *      affected events and ~0 for the rest; a device outage flushes at once
+ *   G. price_change: every single-SKU order for a changed SKU paid the price
+ *      in force at its checkout_ts (order_value / qty), per the manifest
  *
  * Local profile only: the manifest lives under the repo's sim-runs/, which
  * the docker cluster does not mount. Pass an absolute path.
@@ -29,10 +34,10 @@ import turant.events.OrderEvent
  */
 object ManifestCheckDemo {
 
-  private val Topic = "order.events"
+  private val Topic = "order.events" // handoff D1
 
-  // Union of the three record types' fields (run_started, order_planned,
-  // run_ended); fields a record does not have come back null.
+  // Union of the record types' fields (run_started, order_planned,
+  // price_changed, run_ended); fields a record does not have come back null.
   private val ManifestSchema = StructType.fromDDL(
     "record STRING, run_id STRING, started_at TIMESTAMP, ended_at TIMESTAMP, scenario STRING, " +
       "events_released INT, order_id STRING, outcome STRING, " +
@@ -40,7 +45,8 @@ object ManifestCheckDemo {
       "events ARRAY<STRUCT<event_id: STRING, event_type: STRING, true_time: TIMESTAMP, " +
       "event_ts: TIMESTAMP, publish_at: TIMESTAMP>>, " +
       "truncated_orders ARRAY<STRUCT<order_id: STRING, next_due_event_type: STRING, " +
-      "unreleased_event_ids: ARRAY<STRING>>>")
+      "unreleased_event_ids: ARRAY<STRING>>>, " +
+      "sku STRING, old_price DECIMAL(10,2), new_price DECIMAL(10,2), applied_at TIMESTAMP")
 
   def main(args: Array[String]): Unit = {
     require(args.length == 1, "usage: ManifestCheckDemo <absolute path to manifest.jsonl>")
@@ -85,7 +91,8 @@ object ManifestCheckDemo {
         col("e.order_id").as("w_order_id"),
         col("e.event_type").as("w_event_type"),
         col("e.event_ts").as("w_event_ts"),
-        col("e.receive_ts").as("receive_ts"))
+        col("e.receive_ts").as("receive_ts"),
+        col("e.payload").as("payload"))
       .where(receivedMs >= fromMs && receivedMs <= toMs)
       .localCheckpoint()
 
@@ -186,6 +193,79 @@ object ManifestCheckDemo {
         coalesce(col("published_before_received"), lit(0L)).as("published_before_received"),
         (col("received_event_ts") === col("first_event_ts")).as("received_first_in_event_time"))
       .orderBy("mode", "k")
+      .show(truncate = false)
+
+    // ---- F. Late delivery, seen from the wire: lateness = receive_ts - event_ts.
+    val late = records("order_planned")
+      .select(col("order_id"), explode(col("faults")).as("f"))
+      .where(col("f.name") === "late")
+      .select(
+        col("order_id"),
+        col("f.params").getItem("mode").as("mode"),
+        col("f.params").getItem("late_ms").cast("long").as("late_ms"),
+        col("f.params").getItem("held_events").as("held_events"))
+    val lateness = wire.select(
+      col("w_order_id").as("order_id"),
+      col("w_event_type").as("event_type"),
+      col("receive_ts"),
+      expr("unix_millis(receive_ts) - unix_millis(w_event_ts)").as("lateness_ms"))
+
+    println("[demo] F. late (backdated: min = max = late_ms; device_offline: handheld max = late_ms, flushed at")
+    println("[demo]    1 or 2 distinct receive_ts; 'other' events of the same order ~0 ms late)")
+    late
+      .join(lateness, Seq("order_id"))
+      .withColumn("events_of",
+        when(col("mode") === "backdated", lit("whole order"))
+          .when(col("event_type").isin("picking_started", "line_picked", "line_unavailable", "packed"), lit("handheld"))
+          .otherwise(lit("other")))
+      .groupBy("order_id", "mode", "late_ms", "held_events", "events_of")
+      .agg(
+        count(lit(1)).as("events"),
+        min("lateness_ms").as("min_late_ms"),
+        max("lateness_ms").as("max_late_ms"),
+        countDistinct("receive_ts").as("distinct_receive_ts"))
+      .orderBy("mode", "late_ms", "events_of")
+      .show(truncate = false)
+
+    // ---- G. Price changes: did each order pay the price in force at checkout?
+    val changes = records("price_changed").select(col("sku"), col("old_price"), col("new_price"), col("applied_at"))
+    println("[demo] G. price changes applied (manifest):")
+    changes.orderBy("applied_at").show(truncate = false)
+
+    // Single-line orders only: their unit price is order_value / qty. That covers
+    // every scenario order and any background order of just the changed SKU.
+    val orders = wire.where(col("w_event_type") === "order_received" && size(col("payload.lines")) === 1)
+      .select(
+        col("w_order_id").as("order_id"),
+        col("payload.checkout_ts").as("checkout_ts"),
+        col("payload.order_value").as("order_value"),
+        col("payload.lines").getItem(0).getField("sku").as("sku"),
+        col("payload.lines").getItem(0).getField("qty").as("qty"))
+      .join(changes.select("sku").distinct(), Seq("sku"))
+
+    // Price in force at checkout: the latest change applied at or before it,
+    // else the price before the first change.
+    val latestFirst = Window.partitionBy("order_id").orderBy(col("applied_at").desc)
+    val inForce = orders.join(changes, Seq("sku"))
+      .where(col("applied_at") <= col("checkout_ts"))
+      .withColumn("rn", row_number().over(latestFirst))
+      .where(col("rn") === 1)
+      .select(col("order_id"), col("new_price").as("changed_price"))
+    val original = changes.groupBy("sku").agg(expr("min_by(old_price, applied_at)").as("original_price"))
+
+    println("[demo] G. single-line orders of a changed SKU (expect paid_unit_price = price_at_checkout):")
+    orders
+      .join(inForce, Seq("order_id"), "left")
+      .join(original, Seq("sku"))
+      .select(
+        col("order_id"),
+        col("sku"),
+        col("checkout_ts"),
+        col("qty"),
+        col("order_value"),
+        round(col("order_value") / col("qty"), 2).as("paid_unit_price"),
+        coalesce(col("changed_price"), col("original_price")).as("price_at_checkout"))
+      .orderBy("checkout_ts")
       .show(truncate = false)
 
     spark.stop()

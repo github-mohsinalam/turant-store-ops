@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, StandardOpenOption}
 import java.time.Instant
 
-/** The run's ground truth, one JSON object per line (handoff D3).
+/** The run's ground truth, one JSON object per line .
  *
  * The pipeline never reads this. Tests and demos do: it says what the
  * simulator intended (true times, outcomes, later the injected faults), so a
@@ -26,6 +26,9 @@ final class Manifest private (writer: BufferedWriter, val path: Path) extends Au
   def runStarted(r: RunStarted): Unit = write(writeToString(r))
 
   def orderPlanned(plan: OrderPlan): Unit = write(writeToString(toRecord(plan)))
+
+  def priceChanged(change: PriceChange, oldPrice: BigDecimal, appliedAt: Instant): Unit =
+    write(writeToString(PriceChanged("price_changed", change.sku, change.storeId, oldPrice, change.newPrice, appliedAt)))
 
   def runEnded(runId: String, endedAt: Instant, stopReason: String, result: RunResult): Unit =
     write(writeToString(RunEnded("run_ended", runId, endedAt, stopReason,
@@ -73,6 +76,19 @@ object Manifest {
                                  events: Seq[PlannedEvent]
                                )
 
+  /** A catalogue UPDATE the simulator ran. `applied_at` is the instant the
+   * PriceBook uses as the new price's valid-from; Postgres's commit time is
+   * milliseconds later.
+   */
+  final case class PriceChanged(
+                                 record: String,
+                                 sku: String,
+                                 store_id: String,
+                                 old_price: BigDecimal,
+                                 new_price: BigDecimal,
+                                 applied_at: Instant
+                               )
+
   /** An order cut off at stop. To the pipeline it looks like a stall at
    * `next_due_event_type`; this record is how a test tells the two apart.
    */
@@ -101,6 +117,8 @@ object Manifest {
   implicit val orderPlannedCodec: JsonValueCodec[OrderPlanned] =
     JsonCodecMaker.make(CodecMakerConfig.withTransientEmpty(false))
   implicit val runEndedCodec: JsonValueCodec[RunEnded] =
+    JsonCodecMaker.make(CodecMakerConfig.withTransientEmpty(false))
+  implicit val priceChangedCodec: JsonValueCodec[PriceChanged] =
     JsonCodecMaker.make(CodecMakerConfig.withTransientEmpty(false))
 
   /** Creates `<runsDir>/<runId>/manifest.jsonl`. Fails if it already exists. */

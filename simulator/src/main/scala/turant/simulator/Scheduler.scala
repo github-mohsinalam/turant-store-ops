@@ -34,6 +34,8 @@ final case class RunResult(ordersPlanned: Int, emissionsReleased: Int, unrelease
  * @param onPlanned  called once per planned order (the manifest hooks in here)
  * @param fixedArrivals scenario orders: (offset from start in ms, planner).
  *                   Planned when due, alongside the background arrivals.
+ * @param preloaded  emissions known before the run (scenario price changes),
+ *                   queued at start and released at their own publishAt.
  */
 final class Scheduler(
                        time: SimTime,
@@ -41,7 +43,8 @@ final class Scheduler(
                        nextGapMs: () => Long,
                        release: (Emission, Instant) => Unit,
                        onPlanned: OrderPlan => Unit = _ => (),
-                       fixedArrivals: Vector[(Long, Instant => OrderPlan)] = Vector.empty
+                       fixedArrivals: Vector[(Long, Instant => OrderPlan)] = Vector.empty,
+                       preloaded: Vector[Emission] = Vector.empty
                      ) {
 
   // Longest single sleep, so a stop request (Ctrl+C) is noticed within this.
@@ -78,6 +81,8 @@ final class Scheduler(
       plan.emissions.foreach(enqueue)
       planned += 1
     }
+
+    preloaded.foreach(enqueue)
 
     def shouldStop(now: Instant): Boolean =
       stopRequested() || stopAt.exists(s => !now.isBefore(s))
