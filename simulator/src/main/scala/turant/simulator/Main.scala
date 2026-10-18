@@ -88,7 +88,7 @@ object Main {
           s"${config.ordersPerMinute} orders/min, " + config.runSeconds.fold("until Ctrl+C")(s => s"$s s"))
         println(s"manifest: ${manifest.path.toAbsolutePath}")
 
-        val scheduler = new Scheduler(WallTime, planner.plan, nextGapMs, release, onPlanned)
+        val scheduler = new Scheduler(WallTime, planner.plan(_), nextGapMs, release, onPlanned)
         val result    = scheduler.run(start, stopAt, () => stopRequested.get() || sendError.get() != null)
 
         producer.flush() // every released event acknowledged (or failed) before we report

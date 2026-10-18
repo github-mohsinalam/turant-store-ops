@@ -27,8 +27,27 @@ sealed trait Emission { def publishAt: Instant }
  */
 final case class EventEmission(draft: EventDraft, trueTime: Instant, publishAt: Instant) extends Emission
 
-/** Everything planned for one order. `outcome` is recorded in the manifest. */
-final case class OrderPlan(orderId: String, receivedAt: Instant, outcome: String, emissions: Vector[Emission])
+/** Everything planned for one order. `outcome` (delivered, cancelled, stalled)
+ * and `faults` are recorded in the manifest.
+ */
+final case class OrderPlan(
+                            orderId: String,
+                            receivedAt: Instant,
+                            outcome: String,
+                            emissions: Vector[Emission],
+                            faults: Vector[AppliedFault] = Vector.empty
+                          )
+
+/** What a scenario pins down about an order. Background orders use the default.
+ * `randomBranches = false`: no line_unavailable, no random cancellation, so a
+ * fault aimed at a later stage always finds it. (Step 6 increment 4 adds
+ * explicit lines and checkout lead.)
+ */
+final case class OrderSpec(randomBranches: Boolean = true)
+
+object OrderSpec {
+  val Background: OrderSpec = OrderSpec()
+}
 
 /** Turns "an order arrives at receivedAt" into its full, timed lifecycle.
  *
@@ -44,7 +63,7 @@ final class OrderPlanner(catalogue: Vector[CatalogueItem], storeId: String, rand
   private val skuWeights: Vector[Double] =
     catalogue.map(item => CategoryWeight.getOrElse(item.category, 1.0))
 
-  def plan(receivedAt: Instant): OrderPlan = {
+  def plan(receivedAt: Instant, spec: OrderSpec = OrderSpec.Background): OrderPlan = {
     val checkoutAt = receivedAt.minusMillis(millisBetween(2, 10))
     val orderId    = Ids.orderId(checkoutAt.toEpochMilli)
     val picked     = drawLines()
@@ -64,7 +83,7 @@ final class OrderPlanner(catalogue: Vector[CatalogueItem], storeId: String, rand
 
     val lineEvents = lines.map { line =>
       t = t.plusMillis(millisBetween(15, 45))
-      if (random.nextDouble() < LineUnavailableRate)
+      if (spec.randomBranches && random.nextDouble() < LineUnavailableRate)
         EventDraft.lineUnavailable(Ids.eventId(), orderId, storeId, t, line.line_id, pick(UnavailableReasons))
       else
         EventDraft.linePicked(Ids.eventId(), orderId, storeId, t, line.line_id)
@@ -90,7 +109,7 @@ final class OrderPlanner(catalogue: Vector[CatalogueItem], storeId: String, rand
     val allUnavailable = lineEvents.forall(_.event_type == EventType.LineUnavailable)
     val cancelAt: Option[(Int, String, String)] =
       if (allUnavailable) Some((3, "all_items_unavailable", "store"))   // nothing to pack
-      else if (random.nextDouble() < CancelRate) {
+      else if (spec.randomBranches && random.nextDouble() < CancelRate) {
         val (reason, by) = pick(CancelReasons)
         Some((1 + random.nextInt(5), reason, by))                      // before stage 1..5
       } else None
