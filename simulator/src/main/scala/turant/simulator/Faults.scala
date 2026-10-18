@@ -114,3 +114,65 @@ object Stall {
       trueTime  = e.trueTime.plusMillis(ms),
       publishAt = e.publishAt.plusMillis(ms))
 }
+
+/** Delivery order differs from lifecycle order within one order (layer
+ * Delivery: only publishAt changes; trueTime and event_ts stay true).
+ *
+ *   ReceivedAfter(k): order_received is published just after the order's
+ *     k-th other event, as when the order service's message is held up
+ *     behind the handheld's. On the wire, events arrive for an order whose
+ *     order_received (the event that supplies its lines) has not landed yet:
+ *     the case lazy state creation exists for .
+ *   MissingReceived: order_received is never published; everything else is.
+ *     The awaiting_created case .
+ *
+ * Kafka keeps per-partition order by offset, and offset order is release
+ * order. So "out of order" means offset order differs from event_ts order;
+ * receive_ts still never goes backwards along the offsets.
+ */
+final case class OutOfOrder(mode: OutOfOrder.Mode) extends Fault {
+
+  val layer: Fault.Layer = Fault.Delivery
+
+  def applyTo(plan: OrderPlan): OrderPlan = {
+    val events = plan.emissions.collect { case e: EventEmission => e }
+    val others = plan.emissions.filterNot(_.isInstanceOf[EventEmission])
+    val r      = events.indexWhere(_.draft.event_type == OrderReceived)
+
+    if (r < 0) plan
+    else {
+      val received = events(r)
+      val rest     = events.patch(r, Nil, 1) // every event except order_received
+
+      mode match {
+        case OutOfOrder.MissingReceived =>
+          plan.copy(
+            emissions = others ++ rest,
+            faults = plan.faults :+ AppliedFault("out_of_order", Map(
+              "mode" -> "missing_received", "event" -> received.draft.event_id)))
+
+        case OutOfOrder.ReceivedAfter(k) =>
+          val byPublish = rest.sortBy(_.publishAt.toEpochMilli)
+          if (byPublish.size < k) plan
+          else {
+            // 1 ms after the k-th: strictly later, so it is released after it.
+            val publishAt = byPublish(k - 1).publishAt.plusMillis(1)
+            val delayMs   = publishAt.toEpochMilli - received.publishAt.toEpochMilli
+            plan.copy(
+              emissions = others ++ events.updated(r, received.copy(publishAt = publishAt)),
+              faults = plan.faults :+ AppliedFault("out_of_order", Map(
+                "mode" -> "received_after", "k" -> k.toString, "delay_ms" -> delayMs.toString,
+                "event" -> received.draft.event_id)))
+          }
+      }
+    }
+  }
+}
+
+object OutOfOrder {
+  sealed trait Mode
+  final case class ReceivedAfter(k: Int) extends Mode {
+    require(k >= 1, s"k must be >= 1, got $k")
+  }
+  case object MissingReceived extends Mode
+}

@@ -9,7 +9,7 @@ import java.util.Random
 /** The fault transformations, checked on real planner output.
  *
  * Plans come from the planner with randomBranches = false (scenario orders),
- * so every stage a stall can target is present.
+ * so every stage a fault can target is present.
  */
 class FaultsSpec extends AnyFunSuite {
 
@@ -110,5 +110,62 @@ class FaultsSpec extends AnyFunSuite {
     val once = Stall(StallGap.NotStarted, Some(60000L)).applyTo(scenarioPlans(6, 1).head)
     // Same target again: the shift would be 0, i.e. not a stall.
     assertThrows[IllegalArgumentException](Stall(StallGap.NotStarted, Some(60000L)).applyTo(once))
+  }
+
+  // ---- out_of_order
+
+  private def isReceived(e: EventEmission): Boolean = e.draft.event_type == OrderReceived
+
+  test("received_after(k): exactly k of the order's other events publish before order_received; nothing else moves") {
+    for (k <- 1 to 3; p <- scenarioPlans(7)) {
+      val before = events(p)
+      val q      = OutOfOrder(OutOfOrder.ReceivedAfter(k)).applyTo(p)
+      val after  = events(q)
+
+      val (oldR, newR) = (before.find(isReceived).get, after.find(isReceived).get)
+      val othersAfter  = after.filterNot(isReceived)
+      assert(othersAfter.count(_.publishAt.isBefore(newR.publishAt)) == k, s"k=$k in ${p.orderId}")
+      assert(!othersAfter.exists(_.publishAt == newR.publishAt), "strictly after the k-th, never tied")
+
+      assert(newR.draft == oldR.draft && newR.trueTime == oldR.trueTime, "event_ts and true time stay true")
+      assert(othersAfter == before.filterNot(isReceived), "every other event untouched")
+      assert(q.faults == Vector(AppliedFault("out_of_order", Map(
+        "mode" -> "received_after", "k" -> k.toString,
+        "delay_ms" -> (ms(newR.publishAt) - ms(oldR.publishAt)).toString,
+        "event" -> oldR.draft.event_id))))
+    }
+  }
+
+  test("missing_received: order_received is removed, everything else is untouched") {
+    for (p <- scenarioPlans(8, 50)) {
+      val before = events(p)
+      val q      = OutOfOrder(OutOfOrder.MissingReceived).applyTo(p)
+      assert(events(q) == before.filterNot(isReceived))
+      assert(q.outcome == p.outcome)
+      assert(q.faults == Vector(AppliedFault("out_of_order", Map(
+        "mode" -> "missing_received", "event" -> before.find(isReceived).get.draft.event_id))))
+    }
+  }
+
+  test("out_of_order that cannot apply leaves the plan unchanged: too few events, or no order_received") {
+    val p          = scenarioPlans(10, 1).head
+    val twoEvents  = p.copy(emissions = p.emissions.take(2)) // order_received + picking_started
+    assert(OutOfOrder(OutOfOrder.ReceivedAfter(2)).applyTo(twoEvents) == twoEvents)
+
+    val noReceived = OutOfOrder(OutOfOrder.MissingReceived).applyTo(p)
+    assert(OutOfOrder(OutOfOrder.ReceivedAfter(1)).applyTo(noReceived) == noReceived)
+    assert(OutOfOrder(OutOfOrder.MissingReceived).applyTo(noReceived) == noReceived)
+
+    assertThrows[IllegalArgumentException](OutOfOrder.ReceivedAfter(0))
+  }
+
+  test("layering: a stall is applied before out_of_order, whatever order they are given in") {
+    val p        = scenarioPlans(11, 1).head
+    val received = events(p).find(isReceived).get
+    val q = Fault.applyAll(p, Seq(OutOfOrder(OutOfOrder.ReceivedAfter(1)), Stall(StallGap.NotStarted, Some(60000L))))
+    // The stall puts picking_started at received + 2 min + 1 min; order_received
+    // then goes 1 ms after that stalled picking_started, not the original one.
+    assert(ms(events(q).find(isReceived).get.publishAt) == ms(received.trueTime) + 180000L + 1L)
+    assert(q.faults.map(_.name) == Vector("stall", "out_of_order"), "applied, and recorded, in layer order")
   }
 }

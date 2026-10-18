@@ -15,9 +15,11 @@ import turant.events.OrderEvent
  *      nothing on the topic is unplanned, nothing truncated leaked out
  *   B. order_id, event_type and event_ts on the wire equal the manifest's
  *   C. receive_ts is never before publish_at, and only ms after it
- *   D. per injected fault, its effect is visible on the wire (stall: the gap
- *      from anchor to held-back event is threshold + extra; never: the
- *      held-back event is absent)
+ *   D. stall: the gap from anchor to held-back event is threshold + extra;
+ *      never: the held-back event is absent
+ *   E. out_of_order: exactly k of the order's events sit at lower offsets
+ *      than its order_received, which is still first in event time;
+ *      missing_received: no order_received, the rest present
  *
  * Local profile only: the manifest lives under the repo's sim-runs/, which
  * the docker cluster does not mount. Pass an absolute path.
@@ -76,8 +78,9 @@ object ManifestCheckDemo {
       .option("startingOffsets", "earliest")
       .option("endingOffsets", "latest")
       .load()
-      .select(from_json(col("value").cast("string"), Encoders.product[OrderEvent].schema).as("e"))
+      .select(col("offset"), from_json(col("value").cast("string"), Encoders.product[OrderEvent].schema).as("e"))
       .select(
+        col("offset"), // per partition; all of one order's events share a partition (key = order_id)
         col("e.event_id").as("event_id"),
         col("e.order_id").as("w_order_id"),
         col("e.event_type").as("w_event_type"),
@@ -148,6 +151,41 @@ object ManifestCheckDemo {
         expr("unix_millis(held_ts) - unix_millis(anchor_ts)").as("wire_gap_ms"),
         col("held_ts").isNotNull.as("held_on_wire"))
       .orderBy("gap", "extra_ms")
+      .show(truncate = false)
+
+    // ---- E. Out-of-order delivery, seen from the wire. Offset order is
+    // release order; event_ts order is lifecycle order. The fault makes them differ.
+    val outOfOrder = records("order_planned")
+      .select(col("order_id"), explode(col("faults")).as("f"))
+      .where(col("f.name") === "out_of_order")
+      .select(col("order_id"), col("f.params").getItem("mode").as("mode"), col("f.params").getItem("k").as("k"))
+
+    val received = wire.where(col("w_event_type") === "order_received")
+      .select(col("w_order_id").as("order_id"), col("offset").as("received_offset"),
+        col("w_event_ts").as("received_event_ts"))
+    val perOrder = wire.groupBy(col("w_order_id").as("order_id"))
+      .agg(count(lit(1)).as("events_on_wire"), min("w_event_ts").as("first_event_ts"))
+    val publishedBefore = wire.select(col("w_order_id").as("order_id"), col("offset"))
+      .join(received, Seq("order_id"))
+      .where(col("offset") < col("received_offset"))
+      .groupBy("order_id")
+      .agg(count(lit(1)).as("published_before_received"))
+
+    println("[demo] E. out_of_order (expect published_before_received = k and received_first_in_event_time = true;")
+    println("[demo]    for missing_received: received_on_wire = false, events_on_wire > 0)")
+    outOfOrder
+      .join(perOrder, Seq("order_id"), "left")
+      .join(received, Seq("order_id"), "left")
+      .join(publishedBefore, Seq("order_id"), "left")
+      .select(
+        col("order_id"),
+        col("mode"),
+        col("k"),
+        col("events_on_wire"),
+        col("received_offset").isNotNull.as("received_on_wire"),
+        coalesce(col("published_before_received"), lit(0L)).as("published_before_received"),
+        (col("received_event_ts") === col("first_event_ts")).as("received_first_in_event_time"))
+      .orderBy("mode", "k")
       .show(truncate = false)
 
     spark.stop()

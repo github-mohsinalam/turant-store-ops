@@ -33,7 +33,7 @@ object Scenarios {
    */
   val stall: Scenario = Scenario(
     name = "stall",
-    description = "one stall per gap, resuming 2 min past the threshold, plus a not_started that never resumes",
+    description = "one stall per handoff 5.4 gap, resuming 2 min past the threshold, plus a not_started that never resumes",
     orders = Vector(
       ScenarioOrder(30 * 1000L,  Exact, Seq(Stall(StallGap.NotStarted, Some(2 * Min)))),
       ScenarioOrder(60 * 1000L,  Exact, Seq(Stall(StallGap.SlowPicking, Some(2 * Min)))),
@@ -44,7 +44,35 @@ object Scenarios {
     durationMs = 20 * Min
   )
 
-  val All: Map[String, Scenario] = Seq(stall).map(s => s.name -> s).toMap
+  /** order_received delivered late or never .
+   *
+   *   +30 s   received after 1 other event (after picking_started)
+   *   +60 s   received after 3 other events
+   *   +90 s   received never published (awaiting_created)
+   *   +120 s  received after 1 other event, and not_started stalls 2 min past
+   *           its threshold: nothing for this order reaches the wire until the
+   *           stalled picking_started at +4 min, so the pipeline cannot know
+   *           the order exists, let alone that it is late to start. A limit
+   *           of any event-driven alert, stated rather than hidden.
+   *
+   * Duration 10 min: the latest delayed order_received lands at about
+   * +120 s + 4 min; the missing-received order keeps producing events after
+   * the gap it leaves.
+   */
+  val outOfOrder: Scenario = Scenario(
+    name = "out_of_order",
+    description = "order_received after its order's later events, or never; one combined with a not_started stall",
+    orders = Vector(
+      ScenarioOrder(30 * 1000L,  Exact, Seq(OutOfOrder(OutOfOrder.ReceivedAfter(1)))),
+      ScenarioOrder(60 * 1000L,  Exact, Seq(OutOfOrder(OutOfOrder.ReceivedAfter(3)))),
+      ScenarioOrder(90 * 1000L,  Exact, Seq(OutOfOrder(OutOfOrder.MissingReceived))),
+      ScenarioOrder(120 * 1000L, Exact, Seq(OutOfOrder(OutOfOrder.ReceivedAfter(1)),
+        Stall(StallGap.NotStarted, Some(2 * Min))))
+    ),
+    durationMs = 10 * Min
+  )
+
+  val All: Map[String, Scenario] = Seq(stall, outOfOrder).map(s => s.name -> s).toMap
 
   def named(name: String): Scenario =
     All.getOrElse(name, throw new IllegalArgumentException(
