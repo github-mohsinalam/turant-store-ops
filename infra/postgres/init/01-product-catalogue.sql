@@ -1,32 +1,28 @@
--- Product catalogue: the operational source the lakehouse learns about via CDC
--- (handoff §7, D6). Runs once, on the first start of an empty Postgres volume;
--- database `turant` itself is created by POSTGRES_DB in compose.yaml.
+-- Product catalogue: reference data for store DEL-07. Runs once, on the first
+-- start of an empty Postgres volume; database `turant` itself is created by
+-- POSTGRES_DB in compose.yaml.
 --
--- Inclusion test for every column: some stage reads it. Each change to any
--- column becomes a change event that flows to bronze and then to SCD2, so a
--- column nobody reads is not free. Absent on purpose:
---   updated_at   competes with the CDC source timestamp, which §6 makes the
---                only authority for valid_from
---   stock        the shelf is the truth (§5.3); stock would make every sale a
---                CDC event
---   SKU weights  simulator traffic shape, not catalogue data (build step 5)
+-- Read by the simulator (baskets drawn by category weight, order_value from
+-- price; the price_change scenario UPDATEs price), and later by the console
+-- (product names for pending lines). Absent on purpose:
+--   stock        the shelf is the truth; the console reports what pickers
+--                find, not what a stock count claims
+--   SKU weights  simulator traffic shape, not catalogue data
 
 CREATE SCHEMA product_catalogue;
 
 CREATE TABLE product_catalogue.store (
                                          store_id    TEXT PRIMARY KEY,   -- e.g. DEL-07
                                          store_name  TEXT NOT NULL,      -- console header
-                                         city        TEXT NOT NULL       -- kept for the future city roll-up (§2)
+                                         city        TEXT NOT NULL       -- kept for a future city roll-up
 );
 
--- Grain: one row per (sku, store). Matches bronze's upsert key (§8).
--- The PRIMARY KEY is required, not just a uniqueness nicety: Debezium keys
--- its change events by the table's primary key.
+-- Grain: one row per (sku, store).
 CREATE TABLE product_catalogue.product_price (
                                                  sku           TEXT          NOT NULL,
                                                  store_id      TEXT          NOT NULL REFERENCES product_catalogue.store (store_id),
                                                  product_name  TEXT          NOT NULL,   -- console pending_lines: readable when walking to a shelf
-                                                 category      TEXT          NOT NULL,   -- for the deferred retrospective
+                                                 category      TEXT          NOT NULL,   -- simulator basket weights
                                                  price         NUMERIC(10,2) NOT NULL,   -- INR; exact decimal, never floating point
                                                  PRIMARY KEY (sku, store_id),
                                                  CONSTRAINT price_positive CHECK (price > 0),
@@ -41,9 +37,9 @@ CREATE TABLE product_catalogue.product_price (
 INSERT INTO product_catalogue.store (store_id, store_name, city) VALUES
     ('DEL-07', 'Lajpat Nagar', 'Delhi');
 
--- 51 SKUs across 8 categories. Generic names only (no brands, handoff §0).
--- SKU-MILK-1L at 64.00 and SKU-BREAD-WW at 45.00 match the worked example
--- in handoff §8. Every SKU is priced for every store row above.
+-- 51 SKUs across 8 categories. Generic names only, no brands. Every SKU is
+-- priced for every store row above. SKU-MILK-1L is the SKU the price_change
+-- scenario changes.
 INSERT INTO product_catalogue.product_price (sku, store_id, product_name, category, price)
 SELECT v.sku, s.store_id, v.product_name, v.category, v.price
 FROM (VALUES
