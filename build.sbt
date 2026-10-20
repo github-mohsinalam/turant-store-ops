@@ -3,7 +3,6 @@ ThisBuild / organization := "turant"
 ThisBuild / version      := "0.1.0-SNAPSHOT"
 
 val sparkVersion = "4.1.2"
-val deltaVersion = "4.3.1"
 
 // ---------------------------------------------------------------------------
 // Provided vs bundled (handoff D4, D5). The ONE place this split lives.
@@ -11,8 +10,8 @@ val deltaVersion = "4.3.1"
 // Provided: the runtime already has it (docker Spark image, or a cloud
 // platform's Spark). Compiled against, never put in the fat jar.
 // Bundled: the runtime does not ship it, so the fat jar must carry it.
-// Moving to a platform that ships its own Delta means moving delta-spark
-// from bundled to provided here, and nowhere else.
+// Moving to a platform that ships the Kafka connector means moving it from
+// bundled to provided here, and nowhere else.
 // ---------------------------------------------------------------------------
 val providedDeps = Seq(
   "org.apache.spark" %% "spark-sql" % sparkVersion % Provided
@@ -41,11 +40,10 @@ val providedByRuntime = Seq(
 )
 
 val bundledDeps = Seq(
-  "io.delta"         %% "delta-spark_4.1"      % deltaVersion, // resolves to delta-spark_4.1_2.13
   "org.apache.spark" %% "spark-sql-kafka-0-10" % sparkVersion
 ).map(_.excludeAll(providedByRuntime: _*))
-// Applied to BOTH: hadoop, snappy, lz4 and slf4j arrive through Delta and
-// through the Kafka connector independently (see `pipeline/dependencyTree`).
+// The list was built when Delta was also bundled; a rule matching nothing the
+// connector pulls is a no-op, so it is kept whole (see `pipeline/dependencyTree`).
 
 // JVM options Spark's own launcher adds on JDK 17
 // (org.apache.spark.launcher.JavaModuleOptions at v4.1.2).
@@ -87,7 +85,9 @@ lazy val simulator = (project in file("simulator"))
   .settings(
     name := "turant-simulator",
     libraryDependencies ++= Seq(
+      // Same version as the broker (handoff stack).
       "org.apache.kafka"  % "kafka-clients" % "3.9.1",
+      // Catalogue load and startup check; price_change scenario UPDATEs.
       "org.postgresql"    % "postgresql"    % "42.7.14",
       // JSON writer. Codecs are generated at compile time from the `events`
       // case classes, so the wire format cannot drift from them (handoff D4).
@@ -162,8 +162,8 @@ lazy val pipeline = (project in file("pipeline"))
       // the default deduplicate rule.
       case PathList(ps @ _*) if ps.last == "module-info.class" => MergeStrategy.discard
       // Everything else keeps the default. In particular META-INF/services is
-      // merged with filterDistinctLines, which is what lets both Delta and the
-      // Kafka connector register their data sources in one jar.
+      // merged with filterDistinctLines, so every bundled data source stays
+      // registered.
       case x =>
         val default = (assembly / assemblyMergeStrategy).value
         default(x)
