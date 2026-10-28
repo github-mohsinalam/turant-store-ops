@@ -115,7 +115,7 @@ lazy val pipeline = (project in file("pipeline"))
   .dependsOn(events)
   .settings(
     name := "turant-pipeline",
-    libraryDependencies ++= providedDeps ++ bundledDeps,
+    libraryDependencies ++= providedDeps ++ bundledDeps ++ Seq("org.scalatest" %% "scalatest" % "3.2.20" % Test),
 
     // ---- local profile: `sbt pipeline/run` ----
     // Put Provided deps back on the run classpath (pattern from the
