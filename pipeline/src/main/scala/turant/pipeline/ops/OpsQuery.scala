@@ -28,6 +28,7 @@ import java.nio.file.{Files, Path, Paths}
 object OpsQuery {
 
   private val Topic = "order.events"
+  private val QueryName = "ops"
 
   // spark.turant.* keys . Defaults are the settled values .
   private val WatermarkDelayKey  = "spark.turant.watermarkDelay"
@@ -60,11 +61,17 @@ object OpsQuery {
 
     val checkpoint = settings.path("ops/checkpoint")
     val outDir     = Paths.get(settings.path("ops/output"))
+    val progressDir = Paths.get(settings.path("ops/progress"))
     Files.createDirectories(outDir)
+    Files.createDirectories(progressDir)
 
     println(s"[ops] bootstrap=${settings.kafkaBootstrap} watermark=$watermarkDelay trigger=$triggerInterval")
     println(s"[ops] thresholds=$th")
-    println(s"[ops] checkpoint=$checkpoint output=$outDir")
+    println(s"[ops] checkpoint=$checkpoint \n output=$outDir \n progress=$progressDir")
+
+    // Registered before start, so the first batch is recorded too.
+    spark.streams.addListener(new ProgressRecorder(QueryName, progressDir))
+
 
     // Schema derived from the shared case class . An unparseable record
     // gives a null event_id and is dropped; none are expected .
@@ -87,7 +94,7 @@ object OpsQuery {
       .transformWithState(new OrderStateProcessor(th), TimeMode.EventTime(), OutputMode.Append())
 
     val query = updates.writeStream
-      .queryName("ops")
+      .queryName(QueryName)
       .outputMode(OutputMode.Append())
       .trigger(Trigger.ProcessingTime(triggerInterval))
       .option("checkpointLocation", checkpoint)

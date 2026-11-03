@@ -136,8 +136,8 @@ object OrderLogic {
     }
 
     def move(s: OrderState, to: String): Acc = {
-      val (left, resolve) = leave(s)
-      acc.copy(state = Some(left.copy(stage = to, stage_since_ms = ts)),
+      val (stateAfterResolve, resolve) = leave(s)
+      acc.copy(state = Some(stateAfterResolve.copy(stage = to, stage_since_ms = ts)),
         changed = true, resolved = acc.resolved.orElse(resolve))
     }
 

@@ -101,7 +101,7 @@ final case class AlertChange(
                               detail: String
                             )
 
-/** The processor's output: one row per change to an order (9.3.5). The
+/** The processor's output: one row per change to an order . The
  * order snapshot (the live_order_state row) plus at most one alert change.
  *
  * @param seq strictly increasing per order. One batch can emit two rows for

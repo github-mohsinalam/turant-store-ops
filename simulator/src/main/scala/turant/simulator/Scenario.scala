@@ -45,7 +45,7 @@ object Scenarios {
    */
   val stall: Scenario = Scenario(
     name = "stall",
-    description = "one stall per handoff 5.4 gap, resuming 2 min past the threshold, plus a not_started that never resumes",
+    description = "one stall per gap, resuming 2 min past the threshold, plus a not_started that never resumes",
     orders = Vector(
       ScenarioOrder(30 * 1000L,  Exact, Seq(Stall(StallGap.NotStarted, Some(2 * Min)))),
       ScenarioOrder(60 * 1000L,  Exact, Seq(Stall(StallGap.SlowPicking, Some(2 * Min)))),

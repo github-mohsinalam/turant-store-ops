@@ -58,7 +58,7 @@ object Manifest {
                                catalogue_size: Int
                              )
 
-  /** One planned event with all three times (handoff D2). */
+  /** One planned event with all three times . */
   final case class PlannedEvent(
                                  event_id: String,
                                  event_type: String,

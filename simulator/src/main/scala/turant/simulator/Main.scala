@@ -29,7 +29,7 @@ object Main {
   def main(args: Array[String]): Unit = {
     val config = SimConfig.parse(args.toIndexedSeq)
 
-    // ---- Startup checks (handoff D3). Fail before anything is sent.
+    // ---- Startup checks. Fail before anything is sent.
     val catalogue  = Catalogue.load(config) // fails on an empty catalogue
     val partitions = checkTopic(config)
 
@@ -67,7 +67,7 @@ object Main {
     }
     Runtime.getRuntime.addShutdownHook(new Thread(onShutdown, "simulator-shutdown"))
 
-    val start = WallTime.now()
+    val start = WallTime.now()  // current Instant truncated to milliseconds
     val runId = s"${RunIdFormat.format(start)}-seed${config.seed}"
 
     // ---- Scenario price changes: known before the run, released at their offsets.
@@ -88,7 +88,7 @@ object Main {
           val onSent: Callback = (_: RecordMetadata, e: Exception) =>
             if (e != null) sendError.compareAndSet(null, e)
 
-          // receive_ts is stamped here, at release (handoff D2/D3).
+          // receive_ts is stamped here, at release .
           val release: (Emission, Instant) => Unit = (emission, at) =>
             emission match {
               case e: EventEmission =>
@@ -149,7 +149,7 @@ object Main {
     }
   }
 
-  /** The topic exists and has the expected partition count (handoff D1, D3).
+  /** The topic exists and has the expected partition count .
    * Returns the partition count.
    */
   private def checkTopic(config: SimConfig): Int = {
@@ -170,7 +170,7 @@ object Main {
         }
       val n = description.partitions().size()
       require(n == config.expectedPartitions,
-        s"Topic ${config.topic} has $n partitions, expected ${config.expectedPartitions} (handoff D1).")
+        s"Topic ${config.topic} has $n partitions, expected ${config.expectedPartitions} .")
       n
     }
   }

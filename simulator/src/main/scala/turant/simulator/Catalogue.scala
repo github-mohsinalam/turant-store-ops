@@ -15,7 +15,7 @@ final case class CatalogueItem(
  *
  * Used to pick real SKUs for order lines and to compute order_value at the
  * price in force at checkout. Doubles as the startup check "catalogue
- * populated" (handoff D3).
+ * populated" .
  */
 object Catalogue {
 

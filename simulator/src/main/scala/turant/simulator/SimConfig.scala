@@ -36,7 +36,7 @@ object SimConfig {
   val Defaults: SimConfig = SimConfig(
     bootstrapServers   = "localhost:9092",
     topic              = "order.events",
-    expectedPartitions = 3,                 // handoff D1
+    expectedPartitions = 3,
     jdbcUrl            = "jdbc:postgresql://localhost:5433/turant",
     jdbcUser           = "turant",
     jdbcPassword       = "turant",

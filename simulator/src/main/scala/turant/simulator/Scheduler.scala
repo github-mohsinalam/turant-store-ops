@@ -21,7 +21,7 @@ object WallTime extends SimTime {
 
 /** What a run produced. `unreleased` are emissions still queued at stop:
  * their orders were cut short, and look like stalls to the pipeline, so the
- * manifest records them (handoff D3).
+ * manifest records them .
  */
 final case class RunResult(ordersPlanned: Int, emissionsReleased: Int, unreleased: Vector[Emission])
 
@@ -30,7 +30,7 @@ final case class RunResult(ordersPlanned: Int, emissionsReleased: Int, unrelease
  * @param planOrder  the planner: arrival time to full plan
  * @param nextGapMs  time until the next order arrives (background traffic shape)
  * @param release    sends one emission; second argument is the actual release
- *                   instant, which becomes receive_ts (handoff D3)
+ *                   instant, which becomes receive_ts
  * @param onPlanned  called once per planned order (the manifest hooks in here)
  * @param fixedArrivals scenario orders: (offset from start in ms, planner).
  *                   Planned when due, alongside the background arrivals.
@@ -68,7 +68,7 @@ final class Scheduler(
   }
 
   /** Runs until `stopAt` (if given) or until `stopRequested()` turns true.
-   * At stop, nothing more is planned or released (handoff D3: truncate).
+   * At stop, nothing more is planned or released .
    */
   def run(start: Instant, stopAt: Option[Instant], stopRequested: () => Boolean): RunResult = {
     var nextArrival = start.plusMillis(nextGapMs())
