@@ -40,7 +40,11 @@ val providedByRuntime = Seq(
 )
 
 val bundledDeps = Seq(
-  "org.apache.spark" %% "spark-sql-kafka-0-10" % sparkVersion
+  "org.apache.spark" %% "spark-sql-kafka-0-10" % sparkVersion,
+  // Serving writes from foreachBatch . Not in the runtime: no
+  // postgres jar in /opt/spark/jars of the 4.1.2 image (checked 2026-11-05).
+  // Same pin as the simulator.
+  "org.postgresql"    % "postgresql"           % "42.7.14"
 ).map(_.excludeAll(providedByRuntime: _*))
 // The list was built when Delta was also bundled; a rule matching nothing the
 // connector pulls is a no-op, so it is kept whole (see `pipeline/dependencyTree`).
@@ -146,6 +150,11 @@ lazy val pipeline = (project in file("pipeline"))
       "-Dspark.master=local[*]",
       s"-Dspark.turant.storageRoot=${((ThisBuild / baseDirectory).value / "local-data").getAbsolutePath}",
       "-Dspark.turant.kafkaBootstrap=localhost:9092",
+      // Serving store . The compose stack's local credentials,
+      // not secrets; Postgres is on host port 5433 (compose.yaml).
+      "-Dspark.turant.jdbcUrl=jdbc:postgresql://localhost:5433/turant",
+      "-Dspark.turant.jdbcUser=turant",
+      "-Dspark.turant.jdbcPassword=turant",
       // Quiet local logging. A file path, not a classpath resource, so the
       // config never ends up in the fat jar (see the file's header).
       s"-Dlog4j2.configurationFile=${((ThisBuild / baseDirectory).value / "conf" / "log4j2-local.properties").getAbsolutePath}"

@@ -34,7 +34,7 @@ import turant.events.OrderEvent
  */
 object ManifestCheckDemo {
 
-  private val Topic = "order.events" // handoff D1
+  private val Topic = "order.events"
 
   // Union of the record types' fields (run_started, order_planned,
   // price_changed, run_ended); fields a record does not have come back null.

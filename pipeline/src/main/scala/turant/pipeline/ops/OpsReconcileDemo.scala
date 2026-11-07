@@ -6,8 +6,8 @@ import org.apache.spark.sql.types.{LongType, StructField, StructType}
 import org.apache.spark.sql.{DataFrame, Encoders}
 import turant.pipeline.{Settings, TurantSpark}
 
-/** Reconciles one ops run against its simulator manifest (Stage 1 exit
- * criteria, handoff 10) and measures the 9.4 timing assumptions.
+/** Reconciles one ops run against its simulator manifest
+ * and measures the timing assumptions.
  *
  *   A. alerts: every planned stall has its alert, opened at anchor event_ts +
  *      threshold and resolved at the held event's event_ts (or still open if
@@ -23,7 +23,7 @@ import turant.pipeline.{Settings, TurantSpark}
  * checkpoint BEFORE the simulator and stopped after it, so it saw the whole
  * run.
  *
- * Wall-clock latencies are pipeline measurements only (handoff 4). They
+ * Wall-clock latencies are pipeline measurements only . They
  * compare emit time with event time, which is valid because a stall run has
  * no clock skew (event_ts = release time).
  *
