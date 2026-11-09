@@ -35,7 +35,7 @@ final case class EventEmission(draft: EventDraft, trueTime: Instant, publishAt: 
 final case class PriceChange(sku: String, storeId: String, newPrice: BigDecimal, publishAt: Instant) extends Emission
 
 /** Price history per SKU, so an order is priced as of its checkout_ts, not as
- * of when it is planned (handoff 5.3). Starts from the catalogue as loaded,
+ * of when it is planned . Starts from the catalogue as loaded,
  * taken to have been the price all along. Mutable; used only from the
  * scheduler's thread.
  */

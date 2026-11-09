@@ -56,7 +56,7 @@ object Scenarios {
     durationMs = 20 * Min
   )
 
-  /** order_received delivered late or never (handoff 9.1).
+  /** order_received delivered late or never .
    *
    *   +30 s   received after 1 other event (after picking_started)
    *   +60 s   received after 3 other events
@@ -86,9 +86,10 @@ object Scenarios {
 
   private val Hour = 60 * Min
 
-  /** Late data either side of each allowance in handoff 4 (ops 30 min,
-   * finance 24 h; the ops value is open for Stage 4).
-   *
+  /** Late data either side of the allowances it was first sized for (ops
+   * 30 min, finance 24 h). Both are superseded: the ops allowance is 10 s and
+   * the finance path is dropped. The magnitudes are revisited with the late
+   * increment.
    *   +30 s   handheld offline 25 min, then flushes (inside 30 min)
    *   +60 s   handheld offline 35 min, then flushes (outside 30 min)
    *   +90 s   whole order backdated 23 h (inside 24 h)

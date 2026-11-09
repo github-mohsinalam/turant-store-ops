@@ -1,6 +1,4 @@
 # CI: prove the repo builds from a clean machine, on every push and pull request.
-# Later layers (handoff, CI/CD plan): unit tests from step 5, a release
-# workflow on stage tags, integration tests against the compose stack.
 
 name: ci
 

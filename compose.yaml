@@ -1,4 +1,4 @@
-# Turant Ops Lakehouse: the complete local stack (handoff D4: self-contained).
+# Turant Ops Lakehouse: the complete local stack (self-contained).
 #
 #   docker compose up -d          from the repo root
 #   docker compose down           stop, keep data
@@ -44,7 +44,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      # Off (handoff D4). Auto-create would give order.events the broker's
+      # Off. Auto-create would give order.events the broker's
       # default partition count instead of 3, and partitions can only grow.
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
     volumes:
@@ -55,10 +55,10 @@ services:
       timeout: 5s
       retries: 10
 
-  # One-shot: create order.events with its decided shape (handoff D1), then exit.
+  # One-shot: create order.events with its decided shape , then exit.
   # --if-not-exists makes re-runs safe, but it also passes silently if the
   # topic already exists with a DIFFERENT partition count. That case is caught
-  # by the simulator's startup check (handoff D3), not here.
+  # by the simulator's startup check , not here.
   kafka-init:
     image: apache/kafka:3.9.1
     depends_on:
@@ -118,7 +118,7 @@ services:
       retries: 20
 
   # ----------------------------------------------------- Kafka Connect + CDC --
-  # Debezium 3.1.3.Final: built on Kafka Connect 3.9.0 (handoff D8).
+  # Debezium 3.1.3.Final: built on Kafka Connect 3.9.0 .
   # The connector itself is registered over the REST API in Stage 1.
   connect:
     image: quay.io/debezium/connect:3.1.3.Final

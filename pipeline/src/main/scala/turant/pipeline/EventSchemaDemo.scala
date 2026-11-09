@@ -9,7 +9,7 @@ import turant.events.OrderEvent
  *
  * Proves:
  *   - the schema comes from turant.events.OrderEvent with no hand-written
- *     StructType (handoff D4: one definition, two consumers)
+ *     StructType (one definition, two consumers)
  *   - payload.lines is an array of structs
  *   - the decimal width Spark derives for a Scala BigDecimal (choice F)
  *   - ISO-8601 UTC timestamps with milliseconds parse with Spark's default

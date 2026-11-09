@@ -174,7 +174,7 @@ object OpsReconcileDemo {
 
     val latestFirst = Window.partitionBy("order_id").orderBy(col("event_ts").desc, rank.desc)
     val expectedStage = released
-      .where(col("event_type") =!= "delivered")         // after handover: no state (9.3.6)
+      .where(col("event_type") =!= "delivered")         // after handover: no state
       .withColumn("rn", row_number().over(latestFirst))
       .where(col("rn") === 1)
       .join(lines, Seq("order_id"), "left")

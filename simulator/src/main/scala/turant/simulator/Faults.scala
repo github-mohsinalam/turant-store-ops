@@ -194,7 +194,7 @@ object OutOfOrder {
  *     (true time, event_ts and checkout_ts all move back) and is published
  *     as planned. Same effect on the wire (every event lateMs late) without
  *     waiting, so it works for 25 h. Limits: order_id keeps the ULID minted
- *     at plan time (ids are opaque, handoff 6; nothing may sort by them),
+ *     at plan time (ids are opaque; nothing may sort by them),
  *     and order_value uses the price at plan time, not at the backdated
  *     checkout.
  */
@@ -249,6 +249,6 @@ object Late {
     require(lateMs > 0, s"lateMs must be > 0, got $lateMs")
   }
 
-  /** Events produced by the picker's handheld or the packing station (handoff 5.1). */
+  /** Events produced by the picker's handheld or the packing station . */
   val Handheld: Set[String] = Set(PickingStarted, LinePicked, LineUnavailable, Packed)
 }

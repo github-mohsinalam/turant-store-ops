@@ -1,0 +1,142 @@
+/* Turant store console. Dark, calm, one alert colour. No framework.
+   Colours are CSS variables, so the palette changes in one place. */
+
+:root {
+  --bg:        #0e1318;
+  --panel:     #151c24;
+  --panel-2:   #1b2430;
+  --line:      #263241;
+  --text:      #e6edf3;
+  --muted:     #8b98a8;
+  --accent:    #2fb8a6;   /* live, healthy */
+  --amber:     #e3a72f;   /* behind */
+  --red:       #ef5b52;   /* at risk, offline */
+  --red-soft:  rgba(239, 91, 82, 0.12);
+  --amber-soft: rgba(227, 167, 47, 0.12);
+  --radius:    10px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+body { font-size: 15px; line-height: 1.45; min-height: 100vh; display: flex; flex-direction: column; }
+
+/* Numbers that change every refresh keep a fixed width, so nothing jumps. */
+.kpi-value, .for, .orders td.num, .badge, .resolved .lasted { font-variant-numeric: tabular-nums; }
+
+/* ---- header ---- */
+.top {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 16px 28px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.brand { display: flex; align-items: baseline; gap: 14px; }
+.logo  { font-weight: 700; font-size: 20px; letter-spacing: 0.02em; color: var(--accent); }
+.store { color: var(--muted); font-size: 15px; }
+.store #store-name { color: var(--text); }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  border: 1px solid var(--line); background: var(--panel-2);
+}
+.badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.badge-live    { color: var(--accent); }
+.badge-live .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(47, 184, 166, 0.2); }
+.badge-behind  { color: var(--amber); border-color: var(--amber); background: var(--amber-soft); }
+.badge-behind .dot { background: var(--amber); }
+.badge-offline { color: var(--red); border-color: var(--red); background: var(--red-soft); }
+.badge-offline .dot { background: var(--red); }
+.badge-wait    { color: var(--muted); }
+
+/* ---- banner: shown only when the screen must not be trusted as live ---- */
+.banner {
+  margin: 0; padding: 10px 28px; font-weight: 600; font-size: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.banner-behind  { color: var(--amber); background: var(--amber-soft); }
+.banner-offline { color: var(--red);   background: var(--red-soft); }
+
+/* ---- layout ---- */
+main { flex: 1; padding: 22px 28px 8px; display: flex; flex-direction: column; gap: 22px; }
+
+/* Offline: the last data stays visible, visibly old. */
+body.offline main { opacity: 0.45; filter: grayscale(0.7); }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.kpi {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px 18px;
+}
+.kpi-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.kpi-value { font-size: 30px; font-weight: 700; margin-top: 4px; }
+.kpi-risk.has-risk { border-color: var(--red); background: var(--red-soft); }
+.kpi-risk.has-risk .kpi-value { color: var(--red); }
+
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 16px 18px;
+}
+.panel h2 {
+  margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+.count { color: var(--text); margin-left: 6px; }
+.hint  { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+.empty { color: var(--muted); margin: 6px 0 2px; }
+
+.split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+
+/* ---- alert cards ---- */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.card {
+  background: var(--panel-2); border: 1px solid var(--line); border-left: 4px solid var(--red);
+  border-radius: var(--radius); padding: 12px 14px;
+}
+.card-top   { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.alert-name { font-weight: 700; color: var(--red); }
+.for        { font-size: 22px; font-weight: 700; }
+.card-order { color: var(--muted); margin-top: 2px; }
+.card-order strong { color: var(--text); letter-spacing: 0.04em; }
+.lines { list-style: none; margin: 10px 0 0; padding: 0; }
+.lines li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px dashed var(--line); }
+.lines li:first-child { border-top: none; }
+.lines .qty { color: var(--muted); white-space: nowrap; }
+.who { margin-top: 8px; color: var(--muted); font-size: 13px; }
+
+/* ---- open orders table ---- */
+.orders { width: 100%; border-collapse: collapse; }
+.orders th {
+  text-align: left; color: var(--muted); font-weight: 500; font-size: 12px;
+  text-transform: uppercase; letter-spacing: 0.05em; padding: 6px 8px; border-bottom: 1px solid var(--line);
+}
+.orders td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.orders tr:last-child td { border-bottom: none; }
+.orders td.num { white-space: nowrap; }
+.orders tr.at-risk td { background: var(--red-soft); }
+.orders tr.at-risk td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+.order-id { font-weight: 600; letter-spacing: 0.04em; }
+.pill {
+  display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px;
+  background: var(--panel-2); border: 1px solid var(--line); white-space: nowrap;
+}
+.pill-risk { color: var(--red); border-color: var(--red); }
+.pending { color: var(--muted); }
+
+/* ---- recently resolved ---- */
+.resolved { list-style: none; margin: 0; padding: 0; }
+.resolved li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.resolved li:last-child { border-bottom: none; }
+.resolved .res-top { display: flex; justify-content: space-between; gap: 10px; }
+.resolved .res-name { font-weight: 600; }
+.resolved .lasted { color: var(--muted); }
+.resolved .res-sub { color: var(--muted); font-size: 13px; }
+
+.foot { color: var(--muted); font-size: 12px; padding: 10px 28px 18px; }
+
+/* ---- narrow screens: stack everything ---- */
+@media (max-width: 1000px) {
+  .kpis  { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .top, main, .banner, .foot { padding-left: 16px; padding-right: 16px; }
+}

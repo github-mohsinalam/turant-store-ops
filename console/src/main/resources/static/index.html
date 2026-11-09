@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Turant · Store console</title>
+    <link rel="stylesheet" href="/static/console.css">
+    <!-- defer: the script runs after the page structure below is built. -->
+    <script src="/static/console.js" defer></script>
+</head>
+<body data-store="DEL-07">
+
+<header class="top">
+    <div class="brand">
+        <span class="logo">Turant</span>
+        <span class="store"><span id="store-id">DEL-07</span> · <span id="store-name">…</span></span>
+    </div>
+    <div id="freshness" class="badge badge-wait" role="status" aria-live="polite">
+        <span class="dot"></span><span id="freshness-text">Connecting…</span>
+    </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main id="content">
+    <section class="kpis">
+        <div class="kpi">
+            <div class="kpi-label">Open orders</div>
+            <div class="kpi-value" id="kpi-open">–</div>
+        </div>
+        <div class="kpi kpi-risk">
+            <div class="kpi-label">At risk</div>
+            <div class="kpi-value" id="kpi-risk">–</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Worst breach</div>
+            <div class="kpi-value" id="kpi-worst">–</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Data age</div>
+            <div class="kpi-value" id="kpi-age">–</div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2>Needs action <span class="count" id="alerts-count"></span></h2>
+        <div id="alerts" class="cards"></div>
+        <p id="alerts-empty" class="empty" hidden>No order is stuck right now.</p>
+    </section>
+
+    <div class="split">
+        <section class="panel">
+            <h2>Open orders <span class="count" id="orders-count"></span></h2>
+            <table class="orders">
+                <thead>
+                <tr><th>Order</th><th>Stage</th><th>In stage</th><th>Pending</th><th>Who</th></tr>
+                </thead>
+                <tbody id="orders"></tbody>
+            </table>
+            <p id="orders-empty" class="empty" hidden>No open orders.</p>
+        </section>
+
+        <section class="panel">
+            <h2>Recently resolved <span class="hint" id="resolved-hint"></span></h2>
+            <ul id="resolved" class="resolved"></ul>
+            <p id="resolved-empty" class="empty" hidden>Nothing resolved recently.</p>
+        </section>
+    </div>
+</main>
+
+<footer class="foot">
+    Times are event time from the pipeline.
+</footer>
+
+<!-- Templates: inert markup the script copies for each alert. Values are
+     filled with textContent, never parsed as HTML. -->
+<template id="tpl-alert">
+    <article class="card">
+        <div class="card-top">
+            <span class="alert-name"></span>
+            <span class="for"></span>
+        </div>
+        <div class="card-order">
+            Order <strong class="order-short"></strong> · <span class="stage"></span>
+        </div>
+        <ul class="lines"></ul>
+        <div class="who"></div>
+    </article>
+</template>
+
+<noscript>
+    <p class="banner banner-offline">This console needs JavaScript to refresh.</p>
+</noscript>
+</body>
+</html>

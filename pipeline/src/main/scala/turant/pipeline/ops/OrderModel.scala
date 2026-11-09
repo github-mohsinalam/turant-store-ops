@@ -9,10 +9,10 @@ package turant.pipeline.ops
 object Stage {
   val Received      = "received"
   val Picking       = "picking"
-  val Picked        = "picked"          // all lines resolved, waiting to pack: no alert (handoff 5.4)
+  val Picked        = "picked"          // all lines resolved, waiting to pack: no alert
   val Packed        = "packed"
   val RiderAssigned = "rider_assigned"
-  // Terminal: carried only on the final output row; state is cleared (9.3.6).
+  // Terminal: carried only on the final output row; state is cleared .
   val HandedOver    = "handed_over"
   val Cancelled     = "cancelled"
 }
@@ -30,7 +30,7 @@ object AlertType {
   val RiderNotCollected = "rider_not_collected"
 }
 
-/** The four gap thresholds (handoff 5.4), in milliseconds. A parameter of the
+/** The four gap thresholds in milliseconds. A parameter of the
  * processor, not constants, so they come from configuration.
  */
 final case class Thresholds(
@@ -88,7 +88,7 @@ final case class OrderState(
 /** One alert opening or resolving .
  *
  * @param alert_id    order_id + ":" + alert_type: deterministic, so a replayed
- *                    batch upserts the same row (handoff 6)
+ *                    batch upserts the same row
  * @param resolved_by event_type of the event that resolved it
  * @param detail      what the manager acts on, as recorded at open
  */
