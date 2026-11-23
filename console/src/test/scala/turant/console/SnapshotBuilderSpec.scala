@@ -115,7 +115,7 @@ class SnapshotBuilderSpec extends AnyFunSuite {
   }
 
   test("negative durations clamp to 0") {
-    // max_event_at just below a deadline the watermark has passed (handoff §9.2).
+    // max_event_at just below a deadline the watermark has passed (decisions SERVE-7) .
     assert(SnapshotBuilder.seconds(at("2026-11-08T19:10:10.000Z"), at("2026-11-08T19:10:08.500Z")) == 0)
   }
 

@@ -5,7 +5,7 @@ import org.apache.spark.sql.streaming._
 import org.slf4j.{Logger, LoggerFactory}
 import turant.events.OrderEvent
 
-/** The ops state machine as a transformWithState processor .
+/** The ops state machine as a transformWithState processor (decisions STATE-1).
  *
  * Every rule is in OrderLogic; this class reads the one state
  * variable, calls OrderLogic, writes the state back, emits the row and keeps
@@ -18,8 +18,8 @@ import turant.events.OrderEvent
 class OrderStateProcessor(th: Thresholds)
   extends StatefulProcessor[String, OrderEvent, OrderUpdate] {
 
-  /** The whole order: one ValueState .
-   * Orders end through OrderLogic , never through expiry.
+  /** The whole order: one ValueState (decisions STATE-2).
+   * Orders end through OrderLogic , never through expiry (decisions STATE-7).
    */
   @transient private var _order: ValueState[OrderState] = _
 
@@ -43,7 +43,7 @@ class OrderStateProcessor(th: Thresholds)
   /** The data door: once per order with its events in this batch. */
   override def handleInputRows(key: String, inputRows: Iterator[OrderEvent],
                                timerValues: TimerValues): Iterator[OrderUpdate] = {
-    // toVector: OrderLogic sorts the batch , so it needs all of it.
+    // toVector: OrderLogic sorts the batch (decisions STATE-3), so it needs all of it.
     val r = OrderLogic.applyBatch(key, read(), inputRows.toVector, th)
     r.notes.foreach(n => log.warn(n))
     if (r.update.isDefined) write(r.state)                    // unchanged state is not rewritten
@@ -53,7 +53,7 @@ class OrderStateProcessor(th: Thresholds)
 
   /** The timer door: once per expired timer. Registers and deletes nothing:
    * the engine removes the firing timer after this call, and the alert, once
-   * open, is not re-armed .
+   * open, is not re-armed (decisions STATE-4).
    */
   override def handleExpiredTimer(key: String, timerValues: TimerValues,
                                   expiredTimerInfo: ExpiredTimerInfo): Iterator[OrderUpdate] = {
@@ -63,7 +63,7 @@ class OrderStateProcessor(th: Thresholds)
     r.update.iterator
   }
 
-  /** Makes the timer store hold exactly `wanted` for this order.
+  /** Makes the timer store hold exactly `wanted` for this order(decisions STATE-4).
    *  Unchanged when it already does, so a line event leaves the
    * slow_picking timer alone. When it differs, everything listTimers() returns
    * is deleted before the wanted timer is registered, which also clears any

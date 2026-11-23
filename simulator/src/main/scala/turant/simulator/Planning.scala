@@ -20,9 +20,9 @@ object SimClock {
  */
 sealed trait Emission { def publishAt: Instant }
 
-/** One planned event, with the three times from the switch table.
+/** One planned event, with the three times from the switch table (decisions D3).
  * On the happy path all three are equal.
- * @param draft Event draft. `draft.event_ts` : what the device claims (differs under clock_skew)
+ * @param draft Event draft. `draft.event_ts` : what the device claims
  * @param trueTime when it really happened
  * @param publishAt  when it goes to Kafka (later under late)
  */

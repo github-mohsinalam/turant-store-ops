@@ -11,7 +11,7 @@ import java.time.{Instant, ZoneOffset}
 /** The wire format: OrderEvent to JSON bytes for `order.events`.
  *
  * The codec is generated at compile time from the `events` case classes, so
- * field names and nesting cannot drift from them . Two things are
+ * field names and nesting cannot drift from them (decisions D4). Two things are
  * pinned explicitly rather than left to library defaults:
  *
  *   - Instant: always three fraction digits with a `Z`, e.g.

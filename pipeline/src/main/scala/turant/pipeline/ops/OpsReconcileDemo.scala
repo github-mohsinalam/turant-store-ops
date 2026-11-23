@@ -23,7 +23,7 @@ import turant.pipeline.{Settings, TurantSpark}
  * checkpoint BEFORE the simulator and stopped after it, so it saw the whole
  * run.
  *
- * Wall-clock latencies are pipeline measurements only . They
+ * Wall-clock latencies are pipeline measurements only (decisions SLA-3). They
  * compare emit time with event time, which is valid because a stall run has
  * no clock skew (event_ts = release time).
  *
@@ -217,7 +217,7 @@ object OpsReconcileDemo {
     stats(prog, "b_ms")
     stats(prog.where(col("batchId") =!= firstId), "b_ms")
 
-    println("[demo]    alert latency, breach to emit, ms (9.4 predicted about 15 000 to 20 000):")
+    println("[demo]    alert latency, breach to emit, ms (decisions TIME-1 predicted about 15 000 to 20 000):")
     stats(alerts, "open_latency_ms")
 
     val firstEmitPerStage = out.groupBy("order_id", "stage")

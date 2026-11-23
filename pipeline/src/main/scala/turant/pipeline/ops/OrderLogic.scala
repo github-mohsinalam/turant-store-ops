@@ -13,7 +13,7 @@ final case class BatchResult(state: Option[OrderState], update: Option[OrderUpda
 /** What one timer invocation produces for one order. */
 final case class TimerResult(state: Option[OrderState], update: Option[OrderUpdate], notes: Vector[String])
 
-/** The ops state machine as pure functions .
+/** The ops state machine as pure functions (decisions §6).
  *
  * No Spark here. The StatefulProcessor reads state, calls these, then writes
  * the state back, emits the update and reconciles timers. Every business rule
@@ -22,7 +22,7 @@ final case class TimerResult(state: Option[OrderState], update: Option[OrderUpda
 object OrderLogic {
 
   /** Lifecycle rank: the tie-break when two events of one order share an
-   * event_ts . event_id is the last tie-break, so the order of
+   * event_ts (decisions STATE-3). event_id is the last tie-break, so the order of
    * application never depends on the input iterator.
    */
   private val Rank: Map[String, Int] = Map(
@@ -46,7 +46,7 @@ object OrderLogic {
   def stageDeadline(s: OrderState, th: Thresholds): Option[Long] =
     th.gapFor(s.stage).map { case (_, ms) => s.stage_since_ms + ms }
 
-  /** The one timer that should be registered for this order right now : the stage
+  /** The one timer that should be registered for this order right now (decisions STATE-4): the stage
    * deadline, unless its alert is already open (a fired
    * timer is not re-armed) or there is no state.
    */
@@ -100,7 +100,7 @@ object OrderLogic {
                                 notes: Vector[String]
                               )
 
-  /** Applies one batch of events for one order . Emits at
+  /** Applies one batch of events for one order (decisions STATE-3). Emits at
    * most one row: the final snapshot, carrying the resolve if one happened.
    */
   def applyBatch(orderId: String, prior: Option[OrderState], events: Seq[OrderEvent],
@@ -189,7 +189,7 @@ object OrderLogic {
   // ---------------------------------------------------------------------------
 
   /** A timer fired at its registered time `firedMs` (getExpiryTimeInMs).
-   * Opens the current stage's alert, guarded : the fired
+   * Opens the current stage's alert, guarded (decisions STATE-4): the fired
    * time must equal the current stage's deadline and no alert may be open.
    * Registers nothing; the engine removes the fired timer.
    */

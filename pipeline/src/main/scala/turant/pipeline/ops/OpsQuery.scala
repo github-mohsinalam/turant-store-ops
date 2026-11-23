@@ -15,8 +15,8 @@ import java.nio.file.{Files, Path, Paths}
  */
 final case class BatchRow(update: OrderUpdate, pendingLinesJson: String, updateJson: String)
 
-/** The ops query : Kafka order.events straight into the
- * state machine, output to the Postgres serving tables .
+/** The ops query (decisions ARCH-2, ARCH-3): Kafka order.events
+ * straight into the state machine, output to the Postgres serving tables.
  *
  *   Kafka -> parse -> watermark (A) -> groupByKey(order_id)
  *         -> transformWithState(OrderStateProcessor, EventTime)
@@ -47,7 +47,7 @@ object OpsQuery {
   private val Topic = "order.events"
   private val QueryName = "ops"
 
-  // spark.turant.* keys . Defaults are the settled values .
+  // spark.turant.* keys (decisions D5). Defaults are the settled values (decisions TIME-2, TIME-3, DOM-3).
   private val WatermarkDelayKey  = "spark.turant.watermarkDelay"
   private val TriggerIntervalKey = "spark.turant.triggerInterval"
   private val ThresholdPrefix = "spark.turant.threshold."
@@ -97,8 +97,8 @@ object OpsQuery {
     spark.streams.addListener(new ProgressRecorder(QueryName, progressDir))
 
 
-    // Schema derived from the shared case class . An unparseable record
-    // gives a null event_id and is dropped; none are expected .
+    // Schema derived from the shared case class (decisions D4). An unparseable record
+    // gives a null event_id and is dropped; none are expected.
     val schema = Encoders.product[OrderEvent].schema
 
     val events: Dataset[OrderEvent] = spark.readStream
@@ -128,8 +128,8 @@ object OpsQuery {
     query.awaitTermination()
   }
 
-  /** ONE action on the batch: a second action would re-execute the stateful
-   * plan. collect() is fine at laptop scale (a few rows per batch).
+  /** ONE action on the batch (decisions SERVE-6): a second action would re-execute
+   * the stateful plan. collect() is fine at laptop scale (a few rows per batch).
    *
    * Order matters: Postgres first, trace second, so the trace's time is when
    * the rows became visible. A failure in either throws, the query stops, and

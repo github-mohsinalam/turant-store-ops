@@ -8,8 +8,8 @@ import scala.util.Using
 import scala.util.control.NonFatal
 
 
-/** Writes one micro-batch to the serving tables in one transaction .
- *  Every statement is an idempotent upsert, so writing the same
+/** Writes one micro-batch to the serving tables in one transaction (decisions SERVE-6).
+ *  Every statement is an idempotent upsert (decisions SERVE-4), so writing the same
  * batch twice leaves the tables as one write did.
  */
 object ServingWriter {
@@ -45,8 +45,8 @@ object ServingWriter {
       |  resolved_by = EXCLUDED.resolved_by
       |WHERE t.resolved_at IS NULL""".stripMargin
 
-  /** Recomputed from live_order_state inside the same transaction, so the header
-   * always agrees with the list. Runs on every batch, empty ones included.
+  /** Recomputed from live_order_state inside the same transaction (decisions SERVE-3),
+   * so the header always agrees with the list. Runs on every batch, empty ones included.
    * written_at = now(), the transaction's start time: processing time,
    * measurement only. RETURNING hands back each row as written.
    */
@@ -156,7 +156,7 @@ object ServingWriter {
 }
 
 
-/** Where the serving tables live : JDBC URL and credentials
+/**  Where the serving tables live (decisions SERVE-1, D5): JDBC URL and credentials
  * from Spark configuration. Separate from Settings so that jobs which never
  * touch serving (TopicInspectDemo, ManifestCheckDemo) need no database keys.
  */

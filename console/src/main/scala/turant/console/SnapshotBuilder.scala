@@ -63,7 +63,7 @@ object SnapshotBuilder {
     )
 
     // Counts come from store_health, the pipeline's own figures, written in
-    // the same transaction as the rows below (handoff §9.5), so header and
+    // the same transaction as the rows below (decisions SERVE-3), so header and
     // lists agree within one database snapshot.
     val header = rows.health match {
       case Some(h) =>

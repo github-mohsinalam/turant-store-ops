@@ -5,7 +5,7 @@ import turant.events.EventType._
 /** A fault as the manifest records it: which one, with which parameters. */
 final case class AppliedFault(name: String, params: Map[String, String])
 
-/** A fault is a pure function from plan to plan (faults mutate
+/** A fault is a pure function from plan to plan (decisions D2; faults mutate
  * the plan; one scheduler releases it).
  *
  * Faults are applied in layer order, by what they change: reality first (all
@@ -123,9 +123,9 @@ object Stall {
  *     k-th other event, as when the order service's message is held up
  *     behind the handheld's. On the wire, events arrive for an order whose
  *     order_received (the event that supplies its lines) has not landed yet:
- *     the case lazy state creation exists for .
+ *     the case lazy state creation exists for (decisions LIM-1).
  *   MissingReceived: order_received is never published; everything else is.
- *     The awaiting_created case .
+ *     The awaiting_created case (decisions LIM-1).
  *
  * Kafka keeps per-partition order by offset, and offset order is release
  * order. So "out of order" means offset order differs from event_ts order;
@@ -249,6 +249,6 @@ object Late {
     require(lateMs > 0, s"lateMs must be > 0, got $lateMs")
   }
 
-  /** Events produced by the picker's handheld or the packing station . */
+  /** Events produced by the picker's handheld or the packing station (decisions DOM-1). */
   val Handheld: Set[String] = Set(PickingStarted, LinePicked, LineUnavailable, Packed)
 }

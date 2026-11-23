@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, StandardOpenOption}
 import java.time.Instant
 
-/** The run's ground truth, one JSON object per line .
+/** The run's ground truth, one JSON object per line (decisions D3).
  *
  * The pipeline never reads this. Tests and demos do: it says what the
  * simulator intended (true times, outcomes, later the injected faults), so a

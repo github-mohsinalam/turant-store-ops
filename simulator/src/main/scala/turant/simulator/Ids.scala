@@ -3,7 +3,7 @@ package turant.simulator
 import java.security.SecureRandom
 import java.util.UUID
 
-/** Identifier generation .
+/** Identifier generation (decisions ID-1, ID-2).
  *
  * Deliberately NOT seeded. The simulator's seeded random source drives its
  * choices (SKUs, faults, timings), which is what makes a run repeatable.

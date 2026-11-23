@@ -4,7 +4,7 @@ package turant.pipeline.ops
  *
  * Stages, line statuses and alert types are String constants, not sealed
  * traits: Spark derives encoders only for product types, so a sum type
- * cannot be a state or output field .
+ * cannot be a state or output field (decisions STATE-2) .
  */
 object Stage {
   val Received      = "received"
@@ -12,7 +12,7 @@ object Stage {
   val Picked        = "picked"          // all lines resolved, waiting to pack: no alert
   val Packed        = "packed"
   val RiderAssigned = "rider_assigned"
-  // Terminal: carried only on the final output row; state is cleared .
+  // Terminal: carried only on the final output row; state is cleared (decisions STATE-7).
   val HandedOver    = "handed_over"
   val Cancelled     = "cancelled"
 }
@@ -56,7 +56,7 @@ final case class Thresholds(
 final case class LineState(line_id: String, sku: String, qty: Int, status: String)
 
 /** The alert currently open on the order. At most one: one timer is armed at
- * a time .
+ * a time (decisions STATE-4) .
  *
  * @param breached_at_ms the registered deadline, not the moment the timer
  *                       fired, so it is identical on replay
@@ -67,7 +67,7 @@ final case class LineState(line_id: String, sku: String, qty: Int, status: Strin
  */
 final case class OpenAlert(alert_type: String, breached_at_ms: Long, detail: String)
 
-/** The whole per-order state: one ValueState[OrderState]. The
+/** The whole per-order state: one ValueState[OrderState] (decisions STATE-2). The
  * grouping key, order_id, is supplied by the engine and not stored.
  *
  * @param stage_since_ms event_ts of the event that entered `stage`; line
@@ -85,9 +85,9 @@ final case class OrderState(
                              seq: Long
                            )
 
-/** One alert opening or resolving .
+/** One alert opening or resolving (decisions STATE-5).
  *
- * @param alert_id    order_id + ":" + alert_type: deterministic, so a replayed
+ * @param alert_id    order_id + ":" + alert_type (decisions ID-4): deterministic, so a replayed
  *                    batch upserts the same row
  * @param resolved_by event_type of the event that resolved it
  * @param detail      what the manager acts on, as recorded at open
@@ -101,7 +101,7 @@ final case class AlertChange(
                               detail: String
                             )
 
-/** The processor's output: one row per change to an order . The
+/** The processor's output: one row per change to an order (decisions STATE-6). The
  * order snapshot (the live_order_state row) plus at most one alert change.
  *
  * @param seq strictly increasing per order. One batch can emit two rows for

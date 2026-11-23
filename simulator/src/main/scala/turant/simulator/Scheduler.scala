@@ -21,7 +21,7 @@ object WallTime extends SimTime {
 
 /** What a run produced. `unreleased` are emissions still queued at stop:
  * their orders were cut short, and look like stalls to the pipeline, so the
- * manifest records them .
+ * manifest records them (decisions D3).
  */
 final case class RunResult(ordersPlanned: Int, emissionsReleased: Int, unreleased: Vector[Emission])
 

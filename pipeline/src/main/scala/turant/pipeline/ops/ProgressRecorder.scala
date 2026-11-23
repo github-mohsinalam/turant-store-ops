@@ -10,7 +10,7 @@ import java.nio.file.{Files, Path}
  * per batch id (a replayed batch overwrites its own file). Runs on the driver,
  * on the listener bus thread, after the batch has finished.
  *
- * Measurement only : durationMs.triggerExecution is B,
+ * Measurement only (decisions TIME-1) : durationMs.triggerExecution is B,
  * numInputRows over time gives r, eventTime.watermark
  * shows when each deadline became due.
  */

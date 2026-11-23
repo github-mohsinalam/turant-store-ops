@@ -10,7 +10,7 @@ import scala.io.{Codec, Source}
  *   GET /static/...                       console.css, console.js
  *   GET /api/stores/{store_id}/snapshot   one consistent snapshot (JSON)
  *
- * Reads only Postgres (handoff §2). Settings come from turant.console.*
+ * Reads only Postgres (decisions ARCH-4, CON-1) . Settings come from turant.console.*
  * system properties (build.sbt run profile).
  */
 object ConsoleServer extends cask.MainRoutes {
@@ -90,7 +90,7 @@ object ConsoleServer extends cask.MainRoutes {
 
   /** One line the first time each open alert is served: breach to served.
    * as_of (wall clock) minus breached_at (event time) is valid only without
-   * clock skew, as in the pipeline's breach-to-row measurement (handoff §9.4).
+   * clock skew, as in the pipeline's breach-to-row measurement (decisions TIME-1).
    * The browser's render time and the wait of up to one refresh period come
    * on top.
    */

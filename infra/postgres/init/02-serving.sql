@@ -1,4 +1,4 @@
--- Serving tables: what the ops query pushes and the console's API reads.
+-- Serving tables: what the ops query pushes and the console's API reads (decisions §8).
 -- Owned by the pipeline and disposable: rebuilt from the
 -- checkpoint, Kafka replay and idempotent upserts, and truncated before any
 -- run that starts on a new checkpoint.

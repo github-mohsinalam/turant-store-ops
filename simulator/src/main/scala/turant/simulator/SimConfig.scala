@@ -2,7 +2,7 @@ package turant.simulator
 
 import java.nio.file.{Path, Paths}
 
-/** Everything that varies between runs or environments .
+/** Everything that varies between runs or environments (decisions D5).
  *
  * Supplied as `--key=value` command-line arguments, defaults suit the local
  * WSL profile. Arguments, not -D properties: the simulator runs in a forked

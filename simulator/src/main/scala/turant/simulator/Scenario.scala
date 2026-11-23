@@ -13,7 +13,7 @@ final case class ScenarioOrder(atOffsetMs: Long, spec: OrderSpec, faults: Seq[Fa
 final case class ScenarioPriceChange(atOffsetMs: Long, sku: String, factor: BigDecimal)
 
 /** A named, seeded script of orders and faults, run once on top of background
- * traffic . Background keeps the watermark moving, as in a real run.
+ * traffic (decisions D3). Background keeps the watermark moving, as in a real run.
  *
  * @param durationMs default run length: long enough for every event the
  *                   scenario exists to produce to be released. Later events
@@ -56,7 +56,7 @@ object Scenarios {
     durationMs = 20 * Min
   )
 
-  /** order_received delivered late or never .
+  /** order_received delivered late or never (decisions LIM-1).
    *
    *   +30 s   received after 1 other event (after picking_started)
    *   +60 s   received after 3 other events

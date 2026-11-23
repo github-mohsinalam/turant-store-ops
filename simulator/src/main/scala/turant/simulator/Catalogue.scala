@@ -11,7 +11,7 @@ final case class CatalogueItem(
                                 price: BigDecimal // INR, NUMERIC(10,2) in Postgres
                               )
 
-/** Reads the store's product catalogue from Postgres .
+/** Reads the store's product catalogue from Postgres (decisions D6).
  *
  * Used to pick real SKUs for order lines and to compute order_value at the
  * price in force at checkout. Doubles as the startup check "catalogue

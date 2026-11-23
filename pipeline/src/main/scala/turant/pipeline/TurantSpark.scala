@@ -2,7 +2,7 @@ package turant.pipeline
 
 import org.apache.spark.sql.SparkSession
 
-/** The single place a SparkSession is built .
+/** The single place a SparkSession is built (decisions D5).
  *
  * What is deliberately absent: `.master(...)`. The master comes from
  * `spark-submit --master` on a cluster, or from `-Dspark.master` in the

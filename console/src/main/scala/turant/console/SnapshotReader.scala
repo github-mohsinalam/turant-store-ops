@@ -153,7 +153,7 @@ final class SnapshotReader(jdbcUrl: String, user: String, password: String, cfg:
     }
 
   /** timestamptz to Instant. pgjdbc reads timestamptz as OffsetDateTime; it
-   * does not support Instant (handoff §9.5). SQL NULL becomes None.
+   * does not support Instant (decisions SERVE-2). SQL NULL becomes None.
    */
   private def instant(rs: ResultSet, col: String): Option[Instant] =
     Option(rs.getObject(col, classOf[OffsetDateTime])).map(_.toInstant)

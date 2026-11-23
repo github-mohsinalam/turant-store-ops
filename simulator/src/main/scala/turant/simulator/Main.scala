@@ -14,7 +14,7 @@ import java.util.{Collections, Properties, Random}
 import scala.util.Using
 
 /** Background traffic for one store at a set order rate, seeded, with an
- * optional named scenario on top .
+ * optional named scenario on top (decisions D3).
  *
  *   sbt "simulator/run --run-seconds=300"
  *   sbt "simulator/run --seed=7 --orders-per-minute=12"     (Ctrl+C to stop)
@@ -88,7 +88,7 @@ object Main {
           val onSent: Callback = (_: RecordMetadata, e: Exception) =>
             if (e != null) sendError.compareAndSet(null, e)
 
-          // receive_ts is stamped here, at release .
+          // receive_ts is stamped here, at release (decisions D3).
           val release: (Emission, Instant) => Unit = (emission, at) =>
             emission match {
               case e: EventEmission =>
@@ -150,7 +150,7 @@ object Main {
   }
 
   /** The topic exists and has the expected partition count .
-   * Returns the partition count.
+   * Returns the partition count (decisions D1).
    */
   private def checkTopic(config: SimConfig): Int = {
     val props = new Properties()
