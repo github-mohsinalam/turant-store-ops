@@ -1,0 +1,67 @@
+ store_id | open_orders | at_risk |   oldest_open_breach_at    |        max_event_at        |    data_age     
+----------+-------------+---------+----------------------------+----------------------------+-----------------
+ DEL-07   |          28 |       1 | 2026-11-24 11:10:49.643+00 | 2026-11-24 11:26:17.518+00 | 00:29:04.421977
+(1 row)
+
+  ord   |     stage      |        stage_since         |    in_stage     | open_alert_type |                                                                                                                                                                              pending_lines                                                                                                                                                                              
+--------+----------------+----------------------------+-----------------+-----------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ PDNA5V | received       | 2026-11-24 11:08:49.643+00 | 00:46:32.298624 | not_started     | [{"qty": 2, "sku": "SKU-MITHAI-ASSORTED-1KG", "line_id": "L1"}, {"qty": 3, "sku": "SKU-CLAY-DIYA-12", "line_id": "L2"}]
+ MK2H6Y | rider_assigned | 2026-11-24 11:23:47.582+00 | 00:31:34.359624 |                 | []
+ XS8NJF | picking        | 2026-11-24 11:24:14.46+00  | 00:31:07.481624 |                 | [{"qty": 3, "sku": "SKU-ALMOND-500G", "line_id": "L4"}, {"qty": 2, "sku": "SKU-DOOR-TORAN", "line_id": "L5"}]
+ TAB7ZJ | picking        | 2026-11-24 11:24:37.686+00 | 00:30:44.255624 |                 | [{"qty": 2, "sku": "SKU-MOTICHOOR-LADDU-500G", "line_id": "L3"}, {"qty": 3, "sku": "SKU-RANGOLI-COLOURS-10", "line_id": "L4"}]
+ SR8HG4 | rider_assigned | 2026-11-24 11:25:02.218+00 | 00:30:19.723624 |                 | []
+ ZJJTV4 | packed         | 2026-11-24 11:25:02.698+00 | 00:30:19.243624 |                 | []
+ N1AQFM | packed         | 2026-11-24 11:25:21.525+00 | 00:30:00.416624 |                 | []
+ KDQKH4 | rider_assigned | 2026-11-24 11:25:23.445+00 | 00:29:58.496624 |                 | []
+ KBEYK7 | rider_assigned | 2026-11-24 11:25:30.574+00 | 00:29:51.367624 |                 | []
+ 1J4E95 | rider_assigned | 2026-11-24 11:25:32.621+00 | 00:29:49.320624 |                 | []
+ 2Y1GS5 | picking        | 2026-11-24 11:25:39.286+00 | 00:29:42.655624 |                 | [{"qty": 1, "sku": "SKU-MAKHANA-ROASTED-100G", "line_id": "L3"}, {"qty": 2, "sku": "SKU-COLA-750ML", "line_id": "L4"}, {"qty": 1, "sku": "SKU-BASMATI-1KG", "line_id": "L5"}, {"qty": 2, "sku": "SKU-SUGAR-1KG", "line_id": "L6"}]
+ 2M1ZVX | rider_assigned | 2026-11-24 11:25:45.928+00 | 00:29:36.013624 |                 | []
+ VNZW6J | rider_assigned | 2026-11-24 11:25:47.342+00 | 00:29:34.599624 |                 | []
+ M2Q565 | picking        | 2026-11-24 11:25:52.3+00   | 00:29:29.641624 |                 | [{"qty": 3, "sku": "SKU-PAPER-LANTERN", "line_id": "L1"}, {"qty": 3, "sku": "SKU-CANDLES-12", "line_id": "L2"}, {"qty": 3, "sku": "SKU-GHEE-1L", "line_id": "L3"}, {"qty": 1, "sku": "SKU-COLA-2L", "line_id": "L4"}, {"qty": 3, "sku": "SKU-CHIPS-SALTED-90G", "line_id": "L5"}, {"qty": 2, "sku": "SKU-SUGAR-1KG", "line_id": "L6"}]
+ B8S5H1 | received       | 2026-11-24 11:25:53.498+00 | 00:29:28.443624 |                 | [{"qty": 2, "sku": "SKU-SODA-750ML", "line_id": "L1"}, {"qty": 2, "sku": "SKU-MILK-1L", "line_id": "L2"}, {"qty": 2, "sku": "SKU-CURD-400G", "line_id": "L3"}, {"qty": 3, "sku": "SKU-PISTACHIO-250G", "line_id": "L4"}]
+ 8GFKY8 | picked         | 2026-11-24 11:25:54.033+00 | 00:29:27.908624 |                 | []
+ 54EKCF | picked         | 2026-11-24 11:25:54.432+00 | 00:29:27.509624 |                 | []
+ PW9520 | picked         | 2026-11-24 11:25:55.544+00 | 00:29:26.397624 |                 | []
+ H2K2VF | received       | 2026-11-24 11:26:01.847+00 | 00:29:20.094624 |                 | [{"qty": 2, "sku": "SKU-RANGOLI-COLOURS-10", "line_id": "L1"}, {"qty": 3, "sku": "SKU-BREAD-WHITE", "line_id": "L2"}, {"qty": 2, "sku": "SKU-MARIGOLD-GARLAND", "line_id": "L3"}, {"qty": 1, "sku": "SKU-FAIRY-LIGHTS-10M", "line_id": "L4"}, {"qty": 3, "sku": "SKU-MITHAI-ASSORTED-1KG", "line_id": "L5"}, {"qty": 1, "sku": "SKU-POOJA-THALI-SET", "line_id": "L6"}]
+ AN1D5W | picking        | 2026-11-24 11:26:04.707+00 | 00:29:17.234624 |                 | [{"qty": 3, "sku": "SKU-RASGULLA-1KG", "line_id": "L1"}, {"qty": 1, "sku": "SKU-ORANGE-JUICE-1L", "line_id": "L2"}]
+ 38A3EY | picking        | 2026-11-24 11:26:05.489+00 | 00:29:16.452624 |                 | [{"qty": 1, "sku": "SKU-RASGULLA-1KG", "line_id": "L1"}, {"qty": 2, "sku": "SKU-LED-DIYA-6", "line_id": "L2"}]
+ P19SFB | packed         | 2026-11-24 11:26:07.531+00 | 00:29:14.410624 |                 | []
+ B6AFTD | received       | 2026-11-24 11:26:09.749+00 | 00:29:12.192624 |                 | [{"qty": 3, "sku": "SKU-LED-DIYA-6", "line_id": "L1"}, {"qty": 1, "sku": "SKU-COTTON-WICKS-200", "line_id": "L2"}, {"qty": 1, "sku": "SKU-GHEE-1L", "line_id": "L3"}]
+ ZQPPWT | picked         | 2026-11-24 11:26:10.857+00 | 00:29:11.084624 |                 | []
+ CYEWAV | rider_assigned | 2026-11-24 11:26:12.329+00 | 00:29:09.612624 |                 | []
+ HQE6X2 | received       | 2026-11-24 11:26:15.084+00 | 00:29:06.857624 |                 | [{"qty": 2, "sku": "SKU-KAJU-KATLI-500G", "line_id": "L1"}, {"qty": 2, "sku": "SKU-CAMPHOR-100G", "line_id": "L2"}, {"qty": 2, "sku": "SKU-SUGAR-1KG", "line_id": "L3"}, {"qty": 2, "sku": "SKU-POOJA-THALI-SET", "line_id": "L4"}, {"qty": 3, "sku": "SKU-MILK-CAKE-500G", "line_id": "L5"}]
+ DWGJCP | rider_assigned | 2026-11-24 11:26:16.415+00 | 00:29:05.526624 |                 | []
+ DH6XWP | picked         | 2026-11-24 11:26:17.518+00 | 00:29:04.423624 |                 | []
+(28 rows)
+
+  ord   | alert_type  |        breached_at         |       detail        
+--------+-------------+----------------------------+---------------------
+ PDNA5V | not_started | 2026-11-24 11:10:49.643+00 | picking not started
+(1 row)
+
+ rows | orders 
+------+--------
+  130 |    130
+(1 row)
+
+     stage      | count 
+----------------+-------
+ cancelled      |     1
+ handed_over    |   101
+ packed         |     3
+ picked         |     5
+ picking        |     6
+ received       |     5
+ rider_assigned |     9
+(7 rows)
+
+     alert_type      |   resolved_by   
+---------------------+-----------------
+ not_started         | picking_started
+ not_started         | 
+ slow_picking        | line_picked
+ awaiting_rider      | rider_assigned
+ rider_not_collected | handover
+(5 rows)
+

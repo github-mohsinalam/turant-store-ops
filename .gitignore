@@ -6,9 +6,11 @@ project/project/
 .metals/
 .bloop/
 .vscode/
+*.log
 
 # local[*] profile storage root (build.sbt: spark.turant.storageRoot)
 local-data/
+scrathPad.md
 
 # docker cluster: shared storage, fat jar, spark user's home.
 # The directories exist in the repo (.gitkeep) so Docker never creates them

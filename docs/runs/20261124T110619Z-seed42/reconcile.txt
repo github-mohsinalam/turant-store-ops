@@ -1,0 +1,65 @@
+[demo] run 20261124T110619Z-seed42, scenario stall, events_released 992, ops dir /home/mohsinalam/projects/turant-store-ops/local-data/ops
+[demo] output rows = 958, orders = 130
+[demo] A. alerts (expect every row: breached_ok and resolved_ok true, open_rows 1,
+[demo]    resolve_rows 1, or null for a stall that never resumes):
++--------------------------+--------+-----------------------+-----------+-----------------------+-----------+---------------+---------+------------+-----------------------------------+
+|alert                     |extra_ms|expected_breach        |breached_ok|expected_resolve       |resolved_ok|resolved_by    |open_rows|resolve_rows|detail                             |
++--------------------------+--------+-----------------------+-----------+-----------------------+-----------+---------------+---------+------------+-----------------------------------+
+|4JKX7T66RDB4XZ:not_started|120000  |2026-11-24 11:08:49.643|true       |2026-11-24 11:10:49.643|true       |picking_started|1        |1           |picking not started                |
+|QAFKR5Y9PDNA5V:not_started|never   |2026-11-24 11:10:49.643|true       |NULL                   |true       |NULL           |1        |NULL        |NULL                               |
+|KKP0YMX7BVCRK:slow_picking|120000  |2026-11-24 11:13:24.773|true       |2026-11-24 11:15:24.773|true       |line_picked    |1        |1           |pending: L2 SKU-CHIPS-SALTED-90G x2|
+|XNM6JSKJ8V8:awaiting_rider|120000  |2026-11-24 11:13:27.563|true       |2026-11-24 11:15:27.563|true       |rider_assigned |1        |1           |no rider assigned                  |
+|5KXV3X:rider_not_collected|120000  |2026-11-24 11:15:45.661|true       |2026-11-24 11:17:45.661|true       |handover       |1        |1           |rider RDR-08 has not collected     |
++--------------------------+--------+-----------------------+-----------+-----------------------+-----------+---------------+---------+------------+-----------------------------------+
+
+[demo]    alerts with no stall behind them = 0 (expect 0)
+[demo]    stalls with no alert             = 0 (expect 0)
+[demo] B. orders compared = 130, final stage mismatches = 0 (expect 0)
++--------+----------+--------------+------------+
+|order_id|last_event|expected_stage|actual_stage|
++--------+----------+--------------+------------+
++--------+----------+--------------+------------+
+
+[demo]    final stages:
++--------------+-----+
+|actual_stage  |count|
++--------------+-----+
+|cancelled     |1    |
+|handed_over   |101  |
+|packed        |3    |
+|picked        |5    |
+|picking       |6    |
+|received      |5    |
+|rider_assigned|9    |
++--------------+-----+
+
+[demo] C. progress files = 396 for batch ids 0..395, missing = 0 (expect 0)
+[demo]    input rows = 992 (manifest events_released = 992; expect equal)
+[demo]    r over the run = 0.83 events/s (run 1200 s)
+[demo]    B = durationMs.triggerExecution, ms (all batches, then without the first):
++---+-----+-----+----+
+|n  |p50  |p95  |max |
++---+-----+-----+----+
+|396|817.5|928.5|7287|
++---+-----+-----+----+
+
++---+-----+-----------------+----+
+|n  |p50  |p95              |max |
++---+-----+-----------------+----+
+|395|817.0|926.5999999999999|1909|
++---+-----+-----------------+----+
+
+[demo]    alert latency, breach to emit, ms (decisions TIME-1 predicted about 15 000 to 20 000):
++---+-------+-------+-----+
+|n  |p50    |p95    |max  |
++---+-------+-------+-----+
+|5  |17182.0|18184.6|18225|
++---+-------+-------+-----+
+
+[demo]    freshness, stage-changing event to emit, ms (SLA p95 <= 30 000 incl. console):
++---+------+------+----+
+|n  |p50   |p95   |max |
++---+------+------+----+
+|699|2301.0|3648.1|3845|
++---+------+------+----+
+

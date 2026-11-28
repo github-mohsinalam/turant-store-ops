@@ -107,29 +107,18 @@ pending lines and names), `recently_resolved`, `orders` (open orders only, at
 risk first). Times are UTC ISO 8601 with milliseconds; every field is always
 present (null or `[]` when empty). The shape is pinned by `SnapshotBuilderSpec`.
 
-## Verification, stall run of 2026-11-08
+## Verification
 
-Fresh checkpoint, serving tables truncated, `stall` scenario (130 orders, 992
-events), console polled from a visible browser tab.
+Checked on stall runs with the console polled from a visible browser tab:
+every alert appears and then moves to Recently resolved, the never-resuming
+stall stays open, the header never disagrees with the lists, and the live,
+behind and offline states show when they should. The measured figures,
+including breach to served (max 21.7 s, n = 5, on the recorded run), are in
+[verification.md](verification.md).
 
-| check | result |
-|---|---|
-| each stall alert appears, then moves to resolved | 5 of 5; 3 still in the resolved window at the end, 1 aged out of it (event time) |
-| the never-resuming stall stays open | `not_started`, open at 15.4 min at the end |
-| background orders raise no alert | at risk 1 at the end: the never-resuming stall |
-| header agrees with the lists | no mismatch in the run (checked on every request) |
-| API agrees with Postgres | 28 open, 1 at risk in `store_health`, in `live_order_state` and on screen |
-| freshness | live during the run (data 2 s old); amber 30 s after the stream stopped; red within 10 s of stopping the console |
-| breach to served (SLA 30 s at p95) | 15.9, 16.8, 19.8, 19.9, 20.2 s: max 20.2 s (n = 5) |
-
-Breach to served is the snapshot's `as_of` minus `breached_at`, logged the first
-time each alert is served. It includes the wait for the next poll; the
-browser's render time comes on top. Valid only without clock skew, like the
-pipeline's breach-to-row measurement.
-
-Run procedure: truncate all three serving tables in one statement,
-`TRUNCATE serving.live_order_state, serving.alerts, serving.store_health;`, so
-no reader ever sees one table emptied and another not.
+Breach to served is the snapshot's `as_of` minus `breached_at`, logged the
+first time each alert is served. It includes the wait for the next poll; the
+browser's render time comes on top. It is valid only without clock skew.
 
 ## Limits
 
@@ -144,6 +133,7 @@ no reader ever sees one table emptied and another not.
   freshness badge is announced as a live region, the lists are not.
 - No authentication, one store per page, one database connection per request
   (no pool): sized for one manager's screen.
-- Restarting the pipeline on a new checkpoint without truncating the serving
-  tables, or with Kafka still holding an earlier run, replays old events and
-  raises their alerts again; the console shows what the tables hold.
+- The console shows what the serving tables hold. Starting a new run without
+  emptying them leaves the previous run's orders on screen; restarting on an
+  old checkpoint after a long gap raises the old run's alerts all at once
+  (decisions LIM-6).

@@ -1,0 +1,60 @@
+[info] welcome to sbt 1.11.7 (Eclipse Adoptium Java 17.0.19)
+[info] loading global plugins from /home/mohsinalam/.sbt/1.0/plugins
+[info] loading settings for project turant-store-ops-build from plugins.sbt...
+[info] loading project definition from /home/mohsinalam/projects/turant-store-ops/project
+[info] loading settings for project turant-store-ops from build.sbt...
+[info] set current project to turant-store-ops (in build file:/home/mohsinalam/projects/turant-store-ops/)
+[info] running (fork) turant.pipeline.ManifestCheckDemo /home/mohsinalam/projects/turant-store-ops/sim-runs/20261124T110619Z-seed42/manifest.jsonl
+WARNING: Using incubator modules: jdk.incubator.vector
+[demo] run 20261124T110619Z-seed42, scenario stall, events_released 992
+[demo] A. on the wire in the run window = 992 (manifest events_released = 992)
+[demo]    planned, not truncated, missing from the wire = 0 (expect 0)
+[demo]    on the wire but not planned                    = 0 (expect 0)
+[demo]    truncated but on the wire                      = 0 (expect 0)
+[demo]    event_ids on the wire more than once           = 0 (expect 0)
+[demo] B. order_id / event_type / event_ts differing from the manifest = 0 (expect 0)
+[demo] C. receive_ts - publish_at in ms (expect min >= 0, max small):
++---+---+---+
+|min|avg|max|
++---+---+---+
+|  0|0.6| 27|
++---+---+---+
+
+[demo] D. stalls (expect wire_gap_ms = expected_gap_ms; for 'never', held_on_wire = false):
++------------------------------+-------------------+--------+---------+---------------+-----------+------------+
+|order_id                      |gap                |extra_ms|outcome  |expected_gap_ms|wire_gap_ms|held_on_wire|
++------------------------------+-------------------+--------+---------+---------------+-----------+------------+
+|ord_01M86KV28QDBQ39XNM6JSKJ8V8|awaiting_rider     |120000  |delivered|300000         |300000     |true        |
+|ord_01M86KS3FWXH4JKX7T66RDB4XZ|not_started        |120000  |delivered|240000         |240000     |true        |
+|ord_01M86KWPQWZZQAFKR5Y9PDNA5V|not_started        |never   |stalled  |NULL           |NULL       |false       |
+|ord_01M86KVXY86VRTEQK17H5KXV3X|rider_not_collected|120000  |delivered|360000         |360000     |true        |
+|ord_01M86KSYK71YQKKP0YMX7BVCRK|slow_picking       |120000  |delivered|420000         |420000     |true        |
++------------------------------+-------------------+--------+---------+---------------+-----------+------------+
+
+[demo] E. out_of_order (expect published_before_received = k and received_first_in_event_time = true;
+[demo]    for missing_received: received_on_wire = false, events_on_wire > 0)
++--------+----+---+--------------+----------------+-------------------------+----------------------------+
+|order_id|mode|k  |events_on_wire|received_on_wire|published_before_received|received_first_in_event_time|
++--------+----+---+--------------+----------------+-------------------------+----------------------------+
++--------+----+---+--------------+----------------+-------------------------+----------------------------+
+
+[demo] F. late (backdated: min = max = late_ms; device_offline: handheld max = late_ms, flushed at
+[demo]    1 or 2 distinct receive_ts; 'other' events of the same order ~0 ms late)
++--------+----+-------+-----------+---------+------+-----------+-----------+-------------------+
+|order_id|mode|late_ms|held_events|events_of|events|min_late_ms|max_late_ms|distinct_receive_ts|
++--------+----+-------+-----------+---------+------+-----------+-----------+-------------------+
++--------+----+-------+-----------+---------+------+-----------+-----------+-------------------+
+
+[demo] G. price changes applied (manifest):
++---+---------+---------+----------+
+|sku|old_price|new_price|applied_at|
++---+---------+---------+----------+
++---+---------+---------+----------+
+
+[demo] G. single-line orders of a changed SKU (expect paid_unit_price = price_at_checkout):
++--------+---+-----------+---+-----------+---------------+-----------------+
+|order_id|sku|checkout_ts|qty|order_value|paid_unit_price|price_at_checkout|
++--------+---+-----------+---+-----------+---------------+-----------------+
++--------+---+-----------+---+-----------+---------------+-----------------+
+
+[success] Total time: 16 s, completed Nov 24, 2026, 11:54:19 AM
